@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>學生冒險模式 · 小六數學平台遊戲 (1-30題)</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    body {
+      background: #0f172a;
+      color: #0f172a;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .join-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(135deg, #dbeafe 0%, #dcfce7 50%, #fef9c3 100%);
+    }
+    .join-card {
+      max-width: 460px;
+      width: 100%;
+      padding: 28px;
+    }
+    .avatar-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 10px 0 18px;
+    }
+    .avatar-btn {
+      font-size: 30px;
+      padding: 10px;
+      border-radius: 14px;
+      border: 2px solid var(--border);
+      background: #f8fafc;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .avatar-btn.active {
+      border-color: var(--primary);
+      background: #eef2ff;
+      transform: scale(1.06);
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2);
+    }
+    .input-field {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 2px solid #cbd5e1;
+      font-size: 16px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .input-field:focus { border-color: var(--primary); }
+
+    /* Game Layout */
+    .game-shell {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 1080px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 10px 14px 14px;
+      gap: 10px;
+    }
+    .hud-bar {
+      background: rgba(255, 255, 255, 0.96);
+      border-radius: 16px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+    }
+    .hud-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .hud-stat {
+      background: #f1f5f9;
+      padding: 5px 11px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .teacher-banner {
+      background: linear-gradient(90deg, #fef3c7, #fde68a);
+      border: 2px solid #f59e0b;
+      color: #78350f;
+      border-radius: 12px;
+      padding: 9px 14px;
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      background: #1e293b;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
+      border: 3px solid rgba(255, 255, 255, 0.15);
+    }
+    #gameCanvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      aspect-ratio: 2 / 1;
+      touch-action: none;
+    }
+
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      color: #cbd5e1;
+      font-size: 13px;
+    }
+    .touch-pads {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      gap: 12px;
+    }
+    .pad-group { display: flex; gap: 10px; }
+    .touch-btn {
+      min-width: 66px;
+      height: 54px;
+      border-radius: 14px;
+      border: 2px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    .touch-btn:active, .touch-btn.pressed {
+      background: rgba(99, 102, 241, 0.7);
+      border-color: #a5b4fc;
+      transform: scale(0.95);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-card {
+      background: #fff;
+      border-radius: 22px;
+      max-width: 660px;
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      position: relative;
+    }
+    .q-zh {
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.55;
+      color: #0f172a;
+      margin: 10px 0 6px;
+    }
+    .q-en {
+      font-size: 14px;
+      line-height: 1.45;
+      color: #475569;
+      margin: 0 0 12px;
+    }
+    .answer-area {
+      background: #f8fafc;
+      border: 2px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 16px;
+      margin-top: 12px;
+    }
+    .answer-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .blank-input {
+      flex: 1;
+      min-width: 180px;
+      padding: 12px 16px;
+      font-size: 22px;
+      font-weight: 800;
+      border: 2.5px solid #94a3b8;
+      border-radius: 12px;
+      background: #fff;
+      color: #0f172a;
+      outline: none;
+      text-align: center;
+    }
+    .blank-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.14);
+    }
+    .unit-tag {
+      font-size: 18px;
+      font-weight: 800;
+      color: #334155;
+      background: #e2e8f0;
+      padding: 10px 14px;
+      border-radius: 10px;
+    }
+    .helper-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      align-items: center;
+    }
+    .chip-btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .chip-btn:hover { background: #eef2ff; border-color: #818cf8; }
+
+    .feedback-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .fb-ok { background: #dcfce7; color: #166534; border: 1.5px solid #86efac; }
+    .fb-err { background: #ffe4e6; color: #9f1239; border: 1.5px solid #fda4af; }
+    .fb-hint { background: #fef3c7; color: #92400e; border: 1.5px solid #fcd34d; }
+
+    /* Stage Map */
+    .world-block {
+      margin-bottom: 14px;
+      padding: 12px;
+      border-radius: 14px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+    }
+    .stage-grid-6 {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    @media (max-width: 500px) {
+      .stage-grid-6 { grid-template-columns: repeat(3, 1fr); }
+    }
+    .stage-tile {
+      padding: 10px 4px;
+      border-radius: 11px;
+      border: 2px solid #cbd5e1;
+      background: #fff;
+      font-weight: 800;
+      cursor: pointer;
+      text-align: center;
+      font-size: 14px;
+    }
+    .stage-tile.solved { background: #dcfce7; border-color: #22c55e; color: #166534; }
+    .stage-tile.current { background: #e0f2fe; border-color: #0284c7; color: #075985; }
+    .stage-tile.locked { opacity: 0.45; cursor: not-allowed; background: #e2e8f0; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- Join Screen -->
+  <div id="joinScreen" class="join-wrap">
+    <div class="card join-card">
+      <div style="text-align: center; margin-bottom: 18px;">
+        <div class="badge badge-blue">小六數學 Mock Paper 1 · 第 1–30 題</div>
+        <h1 style="margin: 8px 0 4px; font-size: 24px;">🎮 準備好冒險未？</h1>
+        <p style="margin: 0; color: var(--muted); font-size: 14px;">輸入你的名字並選擇冒險角色！</p>
+      </div>
+
+      <label style="font-weight: 700; font-size: 14px; display: block; margin-bottom: 6px;">學生姓名 *</label>
+      <input id="stuName" class="input-field" type="text" placeholder="例如：陳小明" maxlength="20" />
+
+      <label style="font-weight: 700; font-size: 14px; display: block; margin: 14px 0 6px;">學號 / 班別（選填）</label>
+      <input id="stuSeat" class="input-field" type="text" placeholder="例如：6A-12" maxlength="10" />
+
+      <label style="font-weight: 700; font-size: 14px; display: block; margin: 14px 0 4px;">選擇冒險角色</label>
+      <div class="avatar-grid" id="avatarGrid">
+        <button type="button" class="avatar-btn active" data-av="🦊">🦊</button>
+        <button type="button" class="avatar-btn" data-av="🐱">🐱</button>
+        <button type="button" class="avatar-btn" data-av="🐰">🐰</button>
+        <button type="button" class="avatar-btn" data-av="🐼">🐼</button>
+        <button type="button" class="avatar-btn" data-av="🐸">🐸</button>
+        <button type="button" class="avatar-btn" data-av="🦁">🦁</button>
+        <button type="button" class="avatar-btn" data-av="🦄">🦄</button>
+        <button type="button" class="avatar-btn" data-av="🐧">🐧</button>
+      </div>
+
+      <button id="joinBtn" class="btn btn-green" style="width: 100%; font-size: 17px; padding: 13px;">
+        🚀 開始闖關！
+      </button>
+      <div id="joinErr" style="color: var(--rose); font-weight: 700; font-size: 13px; margin-top: 8px; text-align: center;"></div>
+    </div>
+  </div>
+
+  <!-- Game Screen -->
+  <div id="gameScreen" class="game-shell hidden">
+    <div class="hud-bar">
+      <div class="hud-group">
+        <span id="hudAvatar" style="font-size: 26px;">🦊</span>
+        <div>
+          <div id="hudName" style="font-weight: 800; font-size: 15px;">同學</div>
+          <div id="hudWorld" style="font-size: 12px; color: var(--muted); font-weight: 700;">世界 1 · 森林小徑</div>
+        </div>
+        <span id="hudLevel" class="badge badge-blue" style="font-size: 13px; padding: 5px 12px;">第 1 / 30 關</span>
+      </div>
+
+      <div class="hud-group">
+        <span class="hud-stat">✅ <span id="hudSolved">0</span>/30</span>
+        <span class="hud-stat">🪙 <span id="hudCoins">0</span></span>
+        <span class="hud-stat">⭐ <span id="hudScore">0</span></span>
+        <button id="openQuestionBtn" class="btn btn-amber btn-sm">📦 打開本關題目</button>
+        <button id="mapBtn" class="btn btn-ghost btn-sm">🗺️ 關卡地圖</button>
+        <button id="langBtn" class="btn btn-ghost btn-sm">中+英</button>
+        <button id="soundBtn" class="btn btn-ghost btn-sm">🔊</button>
+      </div>
+    </div>
+
+    <div id="teacherBanner" class="teacher-banner hidden">
+      <span id="teacherBannerText">📢 老師提示</span>
+      <button id="dismissBannerBtn" class="btn btn-ghost btn-sm" style="padding: 3px 8px;">知道了</button>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="480"></canvas>
+    </div>
+
+    <div class="controls-bar">
+      <div class="touch-pads">
+        <div class="pad-group">
+          <button class="touch-btn" id="btnLeft">◀</button>
+          <button class="touch-btn" id="btnRight">▶</button>
+        </div>
+        <div style="text-align: center; font-size: 12px; color: #94a3b8;">
+          鍵盤：<b>← →</b> 或 <b>A D</b> 移動 · <b>空白鍵 / ↑</b> 跳躍（可二段跳！）· 撞擊 <b>📦 數學寶箱</b> 填寫答案開門過關！
+        </div>
+        <div class="pad-group">
+          <button class="touch-btn" id="btnJump" style="min-width: 96px;">⬆ 跳躍</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Question Modal -->
+  <div id="qModal" class="modal-backdrop hidden">
+    <div class="modal-card" id="qModalCard">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span id="qBadge" class="badge badge-blue" style="font-size: 14px; padding: 5px 12px;">第 1 題</span>
+          <span id="qTopic" class="badge badge-slate">大數與約數</span>
+          <span id="qSolvedBadge" class="badge badge-green hidden">✓ 已過關</span>
+        </div>
+        <button id="closeModalBtn" class="btn btn-ghost btn-sm">✕ 返回遊戲</button>
+      </div>
+
+      <div id="qZh" class="q-zh"></div>
+      <div id="qEn" class="q-en"></div>
+      <div id="qDiagram"></div>
+
+      <div class="answer-area">
+        <div style="font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 8px;">
+          ✏️ 請在空格填寫答案（無選擇題，直接輸入計算結果）：
+        </div>
+
+        <!-- Standard / Fraction / Algebra Input -->
+        <div id="stdInputWrap" class="answer-row">
+          <input id="ansInput" class="blank-input" type="text" autocomplete="off" placeholder="輸入答案…" />
+          <span id="ansUnit" class="unit-tag hidden"></span>
+        </div>
+
+        <!-- Date Month/Day Input (Q3) -->
+        <div id="dateInputWrap" class="answer-row hidden" style="justify-content: center;">
+          <input id="dateMonth" class="blank-input" style="max-width: 100px; flex: 0;" type="number" min="1" max="12" placeholder="月" />
+          <span style="font-size: 20px; font-weight: 800;">月</span>
+          <input id="dateDay" class="blank-input" style="max-width: 100px; flex: 0;" type="number" min="1" max="31" placeholder="日" />
+          <span style="font-size: 20px; font-weight: 800;">日</span>
+        </div>
+
+        <div id="helperChips" class="helper-chips hidden"></div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; flex-wrap: wrap;">
+          <button id="hintBtn" type="button" class="btn btn-ghost btn-sm">💡 查看提示</button>
+          <div style="display: flex; gap: 8px;">
+            <button id="submitAnsBtn" type="button" class="btn btn-primary" style="min-width: 140px;">
+              ✅ 提交答案
+            </button>
+            <button id="nextStageBtn" type="button" class="btn btn-green hidden">
+              前往下一關 →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="hintBox" class="feedback-box fb-hint hidden"></div>
+      <div id="feedbackBox" class="feedback-box hidden"></div>
+    </div>
+  </div>
+
+  <!-- Stage Map Modal -->
+  <div id="mapModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width: 700px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+        <h2 style="margin: 0; font-size: 20px;">🗺️ 冒險關卡地圖（第 1–30 關）</h2>
+        <button id="closeMapBtn" class="btn btn-ghost btn-sm">✕ 關閉</button>
+      </div>
+      <div id="mapContent"></div>
+    </div>
+  </div>
+
+  <!-- Teacher Pause Overlay -->
+  <div id="pauseOverlay" class="modal-backdrop hidden" style="z-index: 80;">
+    <div class="modal-card" style="max-width: 420px; text-align: center; padding: 32px;">
+      <div style="font-size: 56px; margin-bottom: 10px;">👩‍🏫</div>
+      <h2 style="margin: 0 0 8px;">老師暫停了遊戲</h2>
+      <p style="margin: 0; color: var(--muted); font-size: 15px;">請先停下來看大螢幕或聽老師講解，老師按繼續後就可以馬上回到關卡！</p>
+    </div>
+  </div>
+
+  <script src="./questions.js"></script>
+  <script src="./diagrams.js"></script>
+  <script src="./sync.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

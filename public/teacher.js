@@ -414,9 +414,15 @@
     }
   }
 
+  function studentEntryUrl() {
+    const p = location.pathname;
+    if (p.endsWith('/teacher.html')) return location.href.replace(/\/teacher\.html.*$/, '/student.html');
+    return location.origin + '/student';
+  }
+
   function openQrModal() {
     const presets = [];
-    const curStudent = location.origin + '/student';
+    const curStudent = studentEntryUrl();
     presets.push({ label: '目前連線網址', url: curStudent });
     if (serverInfoCache && Array.isArray(serverInfoCache.ips)) {
       serverInfoCache.ips.forEach(ip => {
@@ -475,8 +481,8 @@
           const port = data.serverInfo.port;
           const lanLinks = ips.map(ip => `http://${ip}:${port}/student`).join(' ｜ ');
           joinUrlBanner.textContent = lanLinks
-            ? `學生連線網址：${lanLinks} （本機：${location.origin}/student）`
-            : `學生連線網址：${location.origin}/student`;
+            ? `學生連線網址：${lanLinks} （本機：${studentEntryUrl()}）`
+            : `學生連線網址：${studentEntryUrl()}`;
         }
         renderControls();
         renderDashboard();

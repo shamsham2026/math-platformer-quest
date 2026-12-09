@@ -11,6 +11,10 @@
 
   async function detectMode() {
     if (detectedMode) return detectedMode;
+    if (location.hostname.endsWith('.github.io') || location.hostname.endsWith('.vercel.app') || location.protocol === 'file:') {
+      detectedMode = 'cloud';
+      return detectedMode;
+    }
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 1600);
