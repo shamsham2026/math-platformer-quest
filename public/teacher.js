@@ -359,6 +359,69 @@
     }
   });
 
+  let serverInfoCache = null;
+
+  const qrModal = document.getElementById('qrModal');
+  const qrBox = document.getElementById('qrBox');
+  const qrUrlInput = document.getElementById('qrUrlInput');
+  const qrPresetBtns = document.getElementById('qrPresetBtns');
+
+  function renderQR(url) {
+    if (!url || typeof window.qrcode !== 'function') return;
+    try {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      qrBox.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+      const svg = qrBox.querySelector('svg');
+      if (svg) {
+        svg.style.width = '240px';
+        svg.style.height = '240px';
+      }
+    } catch (err) {
+      qrBox.textContent = 'QR 產生失敗：' + err.message;
+    }
+  }
+
+  function openQrModal() {
+    const presets = [];
+    const curStudent = location.origin + '/student';
+    presets.push({ label: '目前連線網址', url: curStudent });
+    if (serverInfoCache && Array.isArray(serverInfoCache.ips)) {
+      serverInfoCache.ips.forEach(ip => {
+        const u = `http://${ip}:${serverInfoCache.port}/student`;
+        if (u !== curStudent) presets.push({ label: `區網 ${ip}`, url: u });
+      });
+    }
+    qrPresetBtns.innerHTML = presets.map((p, idx) =>
+      `<button type="button" class="btn btn-sm ${idx === 0 ? 'btn-primary' : 'btn-ghost'}" data-qrurl="${esc(p.url)}">${esc(p.label)}</button>`
+    ).join('');
+
+    const defaultUrl = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && presets[1]
+      ? presets[1].url
+      : curStudent;
+    qrUrlInput.value = defaultUrl;
+    renderQR(defaultUrl);
+    qrModal.classList.remove('hidden');
+  }
+
+  document.getElementById('qrBtn').addEventListener('click', openQrModal);
+  document.getElementById('qrCloseBtn').addEventListener('click', () => qrModal.classList.add('hidden'));
+  qrUrlInput.addEventListener('input', () => renderQR(qrUrlInput.value.trim()));
+  qrPresetBtns.addEventListener('click', e => {
+    const b = e.target.closest('button[data-qrurl]');
+    if (!b) return;
+    qrUrlInput.value = b.dataset.qrurl;
+    renderQR(b.dataset.qrurl);
+  });
+  document.getElementById('qrCopyBtn').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(qrUrlInput.value.trim());
+      document.getElementById('qrCopyBtn').textContent = '已複製 ✓';
+      setTimeout(() => { document.getElementById('qrCopyBtn').textContent = '複製'; }, 1500);
+    } catch (_) {}
+  });
+
   // SSE Connection
   function connectTeacherSSE() {
     const es = new EventSource('/api/teacher/stream');
@@ -377,6 +440,7 @@
       teacherConfig = data.teacherConfig || teacherConfig;
       activityLog = data.activityLog || [];
       if (data.serverInfo) {
+        serverInfoCache = data.serverInfo;
         const ips = data.serverInfo.ips || [];
         const port = data.serverInfo.port;
         const lanLinks = ips.map(ip => `http://${ip}:${port}/student`).join(' ｜ ');
