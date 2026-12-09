@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: math-platformer-quest
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.js

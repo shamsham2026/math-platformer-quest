@@ -1,0 +1,9 @@
+{
+  "name": "math-platformer-quest",
+  "version": "1.0.0",
+  "description": "P6 Math Mock Paper 1 (Q1-Q30) Fill-in-the-blank Platformer Game with Live Teacher Dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
