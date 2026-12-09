@@ -1,0 +1,9 @@
+{
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/", "destination": "/public/index.html" },
+    { "source": "/student", "destination": "/public/student.html" },
+    { "source": "/teacher", "destination": "/public/teacher.html" },
+    { "source": "/((?!public/).*)", "destination": "/public/$1" }
+  ]
+}

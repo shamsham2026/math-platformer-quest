@@ -189,7 +189,7 @@
     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
       <button id="qrBtn" class="btn btn-green btn-sm">📱 學生 QR Code</button>
       <a href="/student" target="_blank" class="btn btn-amber btn-sm">🦊 開啟學生分頁</a>
-      <a href="/api/teacher/export" class="btn btn-ghost btn-sm">📥 匯出成績 CSV</a>
+      <button id="exportBtn" type="button" class="btn btn-ghost btn-sm">📥 匯出成績 CSV</button>
       <button id="resetBtn" class="btn btn-rose btn-sm">🗑 重置課堂</button>
     </div>
   </header>
@@ -340,6 +340,7 @@
   <script src="/questions.js"></script>
   <script src="/diagrams.js"></script>
   <script src="/qrcode.js"></script>
+  <script src="/sync.js"></script>
   <script src="/teacher.js"></script>
 </body>
 </html>

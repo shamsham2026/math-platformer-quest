@@ -147,16 +147,7 @@
     }
     joinErr.textContent = '';
     try {
-      const res = await fetch('/api/student/join', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: savedId, name, seatNo, avatar: selectedAvatar })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        joinErr.textContent = data.error || '連線失敗，請重試';
-        return;
-      }
+      const data = await window.MQ_SYNC.joinStudent({ id: savedId, name, seatNo, avatar: selectedAvatar });
       student = data.student;
       teacherConfig = data.teacherConfig || teacherConfig;
       sessionStorage.setItem('mq_student_id', student.id);
@@ -195,14 +186,11 @@
     }
   })();
 
-  function connectSSE() {
-    if (sse) sse.close();
-    sse = new EventSource(`/api/student/stream?id=${encodeURIComponent(student.id)}`);
-    sse.addEventListener('config', e => {
-      try {
-        teacherConfig = JSON.parse(e.data);
-        applyTeacherConfig();
-      } catch (_) {}
+  async function connectSSE() {
+    if (sse && sse.close) sse.close();
+    sse = await window.MQ_SYNC.connectStudentStream(student.id, cfg => {
+      teacherConfig = cfg;
+      applyTeacherConfig();
     });
   }
 
@@ -234,15 +222,11 @@
   async function syncStudentState(status) {
     if (!student) return;
     try {
-      await fetch('/api/student/state', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: student.id,
-          currentQ: currentLevel,
-          status: status || 'platforming',
-          coins: student.coins
-        })
+      await window.MQ_SYNC.updateStudentState({
+        id: student.id,
+        currentQ: currentLevel,
+        status: status || 'platforming',
+        coins: student.coins
       });
     } catch (_) {}
   }
@@ -1006,18 +990,7 @@
 
     submitAnsBtn.disabled = true;
     try {
-      const res = await fetch('/api/student/answer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: student.id, qId: q.id, answer: raw })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        feedbackBox.className = 'feedback-box fb-err';
-        feedbackBox.textContent = data.error || '提交失敗，請重試';
-        feedbackBox.classList.remove('hidden');
-        return;
-      }
+      const data = await window.MQ_SYNC.submitAnswer({ id: student.id, qId: q.id, answer: raw });
 
       student = data.student;
       updateHUD();
@@ -1039,9 +1012,9 @@
         feedbackBox.textContent = `❌ ${data.feedback}`;
         feedbackBox.classList.remove('hidden');
       }
-    } catch (_) {
+    } catch (err) {
       feedbackBox.className = 'feedback-box fb-err';
-      feedbackBox.textContent = '網路連線異常，請重試！';
+      feedbackBox.textContent = (err && err.message) || '網路連線異常，請重試！';
       feedbackBox.classList.remove('hidden');
     } finally {
       submitAnsBtn.disabled = false;

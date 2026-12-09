@@ -331,18 +331,49 @@
   // Teacher API controls
   async function sendControl(payload) {
     try {
-      const res = await fetch('/api/teacher/control', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (data.teacherConfig) {
+      const data = await window.MQ_SYNC.sendTeacherControl(payload);
+      if (data && data.teacherConfig) {
         teacherConfig = data.teacherConfig;
         renderControls();
       }
     } catch (_) {}
   }
+
+  document.getElementById('exportBtn').addEventListener('click', async () => {
+    const mode = await window.MQ_SYNC.getMode();
+    if (mode === 'server') {
+      location.href = '/api/teacher/export';
+      return;
+    }
+    const csvEsc = v => {
+      const s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const headers = ['學號', '姓名', '頭像', '目前關卡', '完成題數', '一次答對題數', '積分'];
+    for (let i = 1; i <= 30; i++) headers.push(`Q${i}狀態`, `Q${i}嘗試次數`, `Q${i}作答紀錄`);
+    const rows = [headers.map(csvEsc).join(',')];
+    for (const s of studentsMap.values()) {
+      const ansList = Object.values(s.answers || {});
+      const solvedCount = ansList.filter(a => a.solved).length;
+      const firstTryCount = ansList.filter(a => a.firstTry).length;
+      const row = [s.seatNo || '', s.name, s.avatar, s.currentQ, solvedCount, firstTryCount, s.score || 0];
+      for (let i = 1; i <= 30; i++) {
+        const a = (s.answers || {})[i];
+        if (!a) row.push('未作答', 0, '');
+        else {
+          const st = a.solved ? (a.firstTry ? '一次答對' : '已答對') : '嘗試中未對';
+          const hist = (a.history || []).map(h => `${h.value}(${h.correct ? '✓' : '✗'})`).join(' | ');
+          row.push(st, a.attempts, hist);
+        }
+      }
+      rows.push(row.map(csvEsc).join(','));
+    }
+    const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'math-quest-report.csv';
+    a.click();
+  });
 
   modeFreeBtn.addEventListener('click', () => sendControl({ action: 'set_mode', mode: 'free' }));
   modePacedBtn.addEventListener('click', () => sendControl({ action: 'set_mode', mode: 'paced', pacedQ: Number(pacedSelect.value) || 1 }));
@@ -424,47 +455,45 @@
 
   // SSE Connection
   function connectTeacherSSE() {
-    const es = new EventSource('/api/teacher/stream');
-    es.onopen = () => {
-      connStatus.className = 'badge badge-green';
-      connStatus.textContent = '🟢 即時同步中';
-    };
-    es.onerror = () => {
-      connStatus.className = 'badge badge-rose';
-      connStatus.textContent = '🔴 重新連線中…';
-    };
-    es.addEventListener('snapshot', e => {
-      const data = JSON.parse(e.data);
-      studentsMap.clear();
-      (data.students || []).forEach(s => studentsMap.set(s.id, s));
-      teacherConfig = data.teacherConfig || teacherConfig;
-      activityLog = data.activityLog || [];
-      if (data.serverInfo) {
-        serverInfoCache = data.serverInfo;
-        const ips = data.serverInfo.ips || [];
-        const port = data.serverInfo.port;
-        const lanLinks = ips.map(ip => `http://${ip}:${port}/student`).join(' ｜ ');
-        joinUrlBanner.textContent = lanLinks
-          ? `學生連線網址：${lanLinks} （本機：${location.origin}/student）`
-          : `本機學生網址：${location.origin}/student`;
+    window.MQ_SYNC.connectTeacherStream({
+      onOpen: () => {
+        connStatus.className = 'badge badge-green';
+        connStatus.textContent = '🟢 即時同步中';
+      },
+      onError: () => {
+        connStatus.className = 'badge badge-rose';
+        connStatus.textContent = '🔴 重新連線中…';
+      },
+      onSnapshot: data => {
+        studentsMap.clear();
+        (data.students || []).forEach(s => studentsMap.set(s.id, s));
+        teacherConfig = data.teacherConfig || teacherConfig;
+        activityLog = data.activityLog || [];
+        if (data.serverInfo) {
+          serverInfoCache = data.serverInfo;
+          const ips = data.serverInfo.ips || [];
+          const port = data.serverInfo.port;
+          const lanLinks = ips.map(ip => `http://${ip}:${port}/student`).join(' ｜ ');
+          joinUrlBanner.textContent = lanLinks
+            ? `學生連線網址：${lanLinks} （本機：${location.origin}/student）`
+            : `學生連線網址：${location.origin}/student`;
+        }
+        renderControls();
+        renderDashboard();
+      },
+      onStudentUpdate: s => {
+        studentsMap.set(s.id, s);
+        renderDashboard();
+      },
+      onActivity: item => {
+        activityLog.unshift(item);
+        if (activityLog.length > 100) activityLog.length = 100;
+        renderFeed();
+      },
+      onConfig: cfg => {
+        teacherConfig = cfg;
+        renderControls();
       }
-      renderControls();
-      renderDashboard();
-    });
-    es.addEventListener('student_update', e => {
-      const s = JSON.parse(e.data);
-      studentsMap.set(s.id, s);
-      renderDashboard();
-    });
-    es.addEventListener('activity', e => {
-      const item = JSON.parse(e.data);
-      activityLog.unshift(item);
-      if (activityLog.length > 100) activityLog.length = 100;
-      renderFeed();
-    });
-    es.addEventListener('config', e => {
-      teacherConfig = JSON.parse(e.data);
-      renderControls();
     });
   }
 

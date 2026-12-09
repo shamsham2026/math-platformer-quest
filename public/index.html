@@ -94,17 +94,23 @@
 
   <script>
     fetch('/api/info')
-      .then(r => r.json())
+      .then(r => {
+        if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) throw new Error('cloud');
+        return r.json();
+      })
       .then(info => {
         const box = document.getElementById('lanBox');
         const urls = (info.ips || []).map(ip => `<code>http://${ip}:${info.port}/student</code>`);
         if (urls.length) {
           box.innerHTML = `📡 <strong>同區網平板 / 電腦學生連線網址：</strong> ${urls.join(' &nbsp;|&nbsp; ')}<br><span style="font-size:12px;color:#64748b;">（教師與學生亦可在同一部電腦開不同分頁一起遊玩）</span>`;
         } else {
-          box.innerHTML = `💻 本機學生網址：<code>${location.origin}/student</code> &nbsp;|&nbsp; 教師網址：<code>${location.origin}/teacher</code>`;
+          box.innerHTML = `💻 學生網址：<code>${location.origin}/student</code> &nbsp;|&nbsp; 教師網址：<code>${location.origin}/teacher</code>`;
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        const box = document.getElementById('lanBox');
+        box.innerHTML = `☁️ <strong>雲端即時連線模式：</strong> 學生網址 <code>${location.origin}/student</code> &nbsp;|&nbsp; 教師控制台 <code>${location.origin}/teacher</code>`;
+      });
   </script>
 </body>
 </html>
