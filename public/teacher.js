@@ -36,6 +36,7 @@
   const pZh = document.getElementById('pZh');
   const pEn = document.getElementById('pEn');
   const pDiagram = document.getElementById('pDiagram');
+  const pOptions = document.getElementById('pOptions');
   const pClassStats = document.getElementById('pClassStats');
   const pToggleAnsBtn = document.getElementById('pToggleAnsBtn');
   const pAnsBox = document.getElementById('pAnsBox');
@@ -304,6 +305,23 @@
     pZh.textContent = q.zh;
     pEn.textContent = q.en;
     pDiagram.innerHTML = q.svgId ? window.renderQuestionDiagram(q.svgId) : '';
+    if (q.inputType === 'mc' && q.options) {
+      pOptions.classList.remove('hidden');
+      pOptions.innerHTML = q.options.map(opt => {
+        const svgHtml = opt.svgOpt && window.renderOptionDiagram ? window.renderOptionDiagram(opt.svgOpt) : '';
+        return `<div style="border:1.5px solid #cbd5e1;border-radius:12px;padding:10px 12px;background:#f8fafc;display:flex;align-items:center;gap:10px;">
+          <span style="width:28px;height:28px;border-radius:8px;background:#e2e8f0;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${opt.key}</span>
+          <div style="flex:1;min-width:0;">
+            ${svgHtml}
+            <div style="font-weight:700;font-size:14px;">${esc(opt.zh)}</div>
+            ${!opt.svgOpt ? `<div style="font-size:12px;color:#64748b;">${esc(opt.en)}</div>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+    } else {
+      pOptions.classList.add('hidden');
+      pOptions.innerHTML = '';
+    }
     pAnsBox.classList.add('hidden');
     pToggleAnsBtn.textContent = '👁 顯示標準答案與解析';
     pAnsVal.textContent = q.answerDisplay;

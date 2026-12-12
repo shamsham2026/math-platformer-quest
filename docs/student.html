@@ -240,6 +240,49 @@
       margin-top: 10px;
       align-items: center;
     }
+    .mc-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 520px) {
+      .mc-grid { grid-template-columns: 1fr; }
+    }
+    .mc-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.12s ease;
+    }
+    .mc-btn:hover { border-color: #818cf8; background: #f8fafc; }
+    .mc-btn.selected {
+      border-color: var(--primary);
+      background: #eef2ff;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+    }
+    .mc-key {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: #e2e8f0;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .mc-btn.selected .mc-key {
+      background: var(--primary);
+      color: #fff;
+    }
     .chip-btn {
       padding: 6px 12px;
       border-radius: 8px;
@@ -397,9 +440,12 @@
       <div id="qDiagram"></div>
 
       <div class="answer-area">
-        <div style="font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 8px;">
+        <div id="answerPromptLabel" style="font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 8px;">
           ✏️ 請在空格填寫答案（無選擇題，直接輸入計算結果）：
         </div>
+
+        <!-- 4-Option MC (for non-calculation questions) -->
+        <div id="mcInputWrap" class="mc-grid hidden"></div>
 
         <!-- Standard / Fraction / Algebra Input -->
         <div id="stdInputWrap" class="answer-row">

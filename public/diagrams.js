@@ -14,9 +14,8 @@
     return pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
   }
 
-  function renderQ5() {
-    // 4 shapes side by side WITHOUT A/B/C/D labels (no MC!)
-    // Fig 1: Octagon (vertex at top, offset -90) 8 triangles alternating (4/8 = 1/2)
+  function q5Figures() {
+    // Fig A: Octagon (vertex at top, offset -90) 8 triangles alternating (4/8 = 1/2)
     const v1 = octagonVertices(70, 70, 52, -90);
     let f1 = '';
     for (let i = 0; i < 8; i++) {
@@ -26,27 +25,17 @@
       f1 += `<polygon points="70,70 ${polyStr([p1, p2])}" fill="${shaded ? '#94a3b8' : '#ffffff'}" stroke="#334155" stroke-width="1.5"/>`;
     }
 
-    // Fig 2: Octagon (flat top/bottom, offset -67.5) 8 triangles, left 2 & right 2 shaded (4/8 = 1/2)
-    const v2 = octagonVertices(70, 70, 52, -67.5);
-    // Let's trace vertices from -67.5 deg clockwise:
-    // 0: top-right, 1: upper-right, 2: lower-right, 3: bottom-right, 4: bottom-left, 5: lower-left, 6: upper-left, 7: top-left
-    // Triangles: (7,0) top-right? No, top flat edge is 7-0, right flat is 1-2, bottom flat is 3-4, left flat is 5-6!
-    // Wait: in PDF B, horizontal line splits middle (from left vertex? No, octagon has vertex at 0 deg (3 o'clock) if offset = 0!
-    // Let's check PDF Q5 B: vertices are at 0, 45, 90? No, flat top & bottom, pointed left & right -> vertices at 0, 45, 90? No, 8 vertices at 0, 45, 90, 135, 180, 225, 270, 315? That has vertices at top (270) AND left (180).
-    // If flat top/bottom AND pointed left/right: that's impossible for a regular octagon unless stretched, OR vertices at -67.5, -22.5, ... wait: -67.5 to -22.5 is top-right. Actually in PDF B: flat top (horizontal), flat bottom (horizontal), pointed left & right! That's a regular octagon? No, wait: if flat top is between 247.5 and 292.5, left is between 157.5 and 202.5 (flat left). In PDF B it's slightly squished vertically or rotated! Even cleaner: use regular octagon with vertices at 0, 45, 90, 135, 180, 225, 270, 315? No, in PDF B, top edge is horizontal, bottom is horizontal, left has 1 vertex, right has 1 vertex (so 6 outer vertices -> hexagon? Wait: look at PDF page 5 Q5 B: left side has 1 vertex, top has 2, right has 1, bottom has 2 = 6? No: top-left, top-right, right, bottom-right, bottom-left, left = 6 vertices? Wait: count the segments from center in B! 8 segments! Top-center vertical line! Wait: in B, top edge has 2 segments meeting at top-mid? Yes, slight angle -> regular octagon with offset -90? No, vertex at top, vertex at bottom, vertex at left, vertex at right = 8 vertices at 0, 45, 90, ...!).
-    // Wait: in regular octagon with vertices at -90, -45, 0, 45, 90, 135, 180, 225:
-    // Segments from center to all 8 vertices give 8 congruent triangles!
-    // Shade the 2 leftmost (135-180, 180-225) and 2 rightmost (-45-0, 0-45) = 4/8 = 1/2!
+    // Fig B: Octagon 8 triangles, left 2 & right 2 shaded (4/8 = 1/2)
     const v2r = octagonVertices(70, 70, 52, -90);
     let f2 = '';
-    const shaded2 = new Set([1, 2, 5, 6]); // right 2 & left 2
+    const shaded2 = new Set([1, 2, 5, 6]);
     for (let i = 0; i < 8; i++) {
       const p1 = v2r[i];
       const p2 = v2r[(i + 1) % 8];
       f2 += `<polygon points="70,70 ${polyStr([p1, p2])}" fill="${shaded2.has(i) ? '#94a3b8' : '#ffffff'}" stroke="#334155" stroke-width="1.5"/>`;
     }
 
-    // Fig 3: 16 equilateral-like triangles (rows 1, 3, 5, 7 = 16), 8 shaded (= 1/2)
+    // Fig C: 16 triangles, 8 shaded (= 1/2)
     let f3 = '';
     const W = 112, H = 98;
     const ox = 70, oy = 18;
@@ -54,23 +43,21 @@
     for (let r = 0; r < 4; r++) {
       const yTop = oy + r * dy;
       const yBot = oy + (r + 1) * dy;
-      // Upward triangles: r + 1 of them
       for (let c = 0; c <= r; c++) {
         const cx = ox - r * dx + c * 2 * dx;
         const pts = [[cx, yTop], [cx - dx, yBot], [cx + dx, yBot]];
-        const shade = (r === 1) || (r === 3); // row 2: 2 up, row 4: 4 up -> total 6 + wait: let's match 8/16: row 1(0), row 2(2 up), row 3(2 down), row 4(4 up) = 8!
+        const shade = (r === 1) || (r === 3);
         f3 += `<polygon points="${polyStr(pts)}" fill="${shade ? '#94a3b8' : '#ffffff'}" stroke="#334155" stroke-width="1.4"/>`;
       }
-      // Downward triangles: r of them
       for (let c = 0; c < r; c++) {
         const cx = ox - (r - 1) * dx + c * 2 * dx;
         const pts = [[cx - dx, yTop], [cx + dx, yTop], [cx, yBot]];
-        const shade = (r === 2); // row 3: 2 down -> total = 2 + 2 + 4 = 8!
+        const shade = (r === 2);
         f3 += `<polygon points="${polyStr(pts)}" fill="${shade ? '#94a3b8' : '#ffffff'}" stroke="#334155" stroke-width="1.4"/>`;
       }
     }
 
-    // Fig 4: 3x3 square grid with 4 corner squares shaded (4/9)
+    // Fig D: 3x3 square grid with 4 corner squares shaded (4/9)
     let f4 = '';
     const sz = 32;
     const gx = 70 - 1.5 * sz, gy = 70 - 1.5 * sz;
@@ -81,19 +68,17 @@
       }
     }
 
-    const figs = [
-      { label: '圖 1', svg: f1 },
-      { label: '圖 2', svg: f2 },
-      { label: '圖 3', svg: f3 },
-      { label: '圖 4', svg: f4 }
-    ];
+    return { A: f1, B: f2, C: f3, D: f4 };
+  }
 
+  function renderQ5() {
+    const figs = q5Figures();
     return `
       <div class="diag-grid-4">
-        ${figs.map(f => `
+        ${['A', 'B', 'C', 'D'].map(k => `
           <div class="diag-card">
-            <svg viewBox="0 0 140 135" class="w-full h-28">${f.svg}</svg>
-            <div class="text-xs font-bold text-slate-600 mt-1">${f.label}</div>
+            <svg viewBox="0 0 140 135" class="w-full h-28">${figs[k]}</svg>
+            <div class="text-xs font-bold text-slate-600 mt-1">${k}</div>
           </div>
         `).join('')}
       </div>
@@ -189,42 +174,51 @@
     return `<svg viewBox="0 0 225 162" class="w-56 h-40 mx-auto">${rects}</svg>`;
   }
 
-  function renderQ17() {
-    // 4x4 grid: House at (col 0.5, row 1.5), Park at (col 1.5, row 2.5), Compass cross at (col 2.5, row 0.5) with ?
-    const x0 = 30, y0 = 15, cs = 38;
+  function renderQ17Grid(dirKey) {
+    // 4x4 grid: House at (col 0.5, row 1.5), Park at (col 1.5, row 2.5), Compass at (col 2.5, row 0.5)
+    const x0 = 24, y0 = 12, cs = 36;
     let grid = '';
     for (let i = 0; i <= 4; i++) {
-      grid += `<line x1="${x0 + i * cs}" y1="${y0}" x2="${x0 + i * cs}" y2="${y0 + 4 * cs}" stroke="#475569" stroke-width="1.4"/>`;
-      grid += `<line x1="${x0}" y1="${y0 + i * cs}" x2="${x0 + 4 * cs}" y2="${y0 + i * cs}" stroke="#475569" stroke-width="1.4"/>`;
+      grid += `<line x1="${x0 + i * cs}" y1="${y0}" x2="${x0 + i * cs}" y2="${y0 + 4 * cs}" stroke="#475569" stroke-width="1.3"/>`;
+      grid += `<line x1="${x0}" y1="${y0 + i * cs}" x2="${x0 + 4 * cs}" y2="${y0 + i * cs}" stroke="#475569" stroke-width="1.3"/>`;
     }
     const hx = x0 + 0.5 * cs, hy = y0 + 1.5 * cs;
     const px = x0 + 1.5 * cs, py = y0 + 2.5 * cs;
-    const cx = x0 + 3.0 * cs, cy = y0 + 0.7 * cs;
+    const cx = x0 + 2.5 * cs, cy = y0 + 0.5 * cs;
 
     const star = (x, y) => `
-      <line x1="${x - 5}" y1="${y - 5}" x2="${x + 5}" y2="${y + 5}" stroke="#0f172a" stroke-width="1.5"/>
-      <line x1="${x + 5}" y1="${y - 5}" x2="${x - 5}" y2="${y + 5}" stroke="#0f172a" stroke-width="1.5"/>
-      <line x1="${x}" y1="${y - 7}" x2="${x}" y2="${y + 7}" stroke="#0f172a" stroke-width="1.5"/>
-      <line x1="${x - 7}" y1="${y}" x2="${x + 7}" y2="${y}" stroke="#0f172a" stroke-width="1.5"/>
+      <line x1="${x - 4}" y1="${y - 4}" x2="${x + 4}" y2="${y + 4}" stroke="#0f172a" stroke-width="1.4"/>
+      <line x1="${x + 4}" y1="${y - 4}" x2="${x - 4}" y2="${y + 4}" stroke="#0f172a" stroke-width="1.4"/>
+      <line x1="${x}" y1="${y - 6}" x2="${x}" y2="${y + 6}" stroke="#0f172a" stroke-width="1.4"/>
+      <line x1="${x - 6}" y1="${y}" x2="${x + 6}" y2="${y}" stroke="#0f172a" stroke-width="1.4"/>
+    `;
+
+    // Compass rose rotated by dirKey: A = -45deg (NW), B = 0deg (Up), C = 90deg (Right), D = 180deg (Down)
+    const rot = dirKey === 'A' ? -45 : dirKey === 'B' ? 0 : dirKey === 'C' ? 90 : 180;
+    const compass = `
+      <g transform="translate(${cx},${cy}) rotate(${rot})">
+        <line x1="0" y1="13" x2="0" y2="-13" stroke="#0f172a" stroke-width="1.8"/>
+        <line x1="-10" y1="3" x2="10" y2="3" stroke="#0f172a" stroke-width="1.4"/>
+        <polygon points="0,-16 -3.5,-9 3.5,-9" fill="#0f172a"/>
+        <text x="0" y="-18" text-anchor="middle" font-size="10" font-weight="bold" fill="#e11d48" transform="rotate(${-rot},0,-18)">N</text>
+      </g>
     `;
 
     return `
-      <svg viewBox="0 0 215 182" class="w-56 h-44 mx-auto">
-        <rect x="${x0}" y="${y0}" width="${4 * cs}" height="${4 * cs}" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+      <svg viewBox="0 0 192 168" class="w-full h-36 mx-auto">
+        <rect x="${x0}" y="${y0}" width="${4 * cs}" height="${4 * cs}" fill="#ffffff" stroke="#334155" stroke-width="1.8"/>
         ${grid}
         ${star(hx, hy)}
-        <text x="${hx}" y="${hy + 19}" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">House 小屋</text>
+        <text x="${hx}" y="${hy + 17}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0f172a">House 小屋</text>
         ${star(px, py)}
-        <text x="${px}" y="${py + 19}" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Park 公園</text>
-        <!-- Compass cross waiting for N direction -->
-        <line x1="${cx}" y1="${cy - 18}" x2="${cx}" y2="${cy + 18}" stroke="#e11d48" stroke-width="2"/>
-        <line x1="${cx - 18}" y1="${cy}" x2="${cx + 18}" y2="${cy}" stroke="#e11d48" stroke-width="2"/>
-        <text x="${cx}" y="${cy - 21}" text-anchor="middle" font-size="11" font-weight="bold" fill="#e11d48">?</text>
-        <text x="${cx}" y="${cy + 30}" text-anchor="middle" font-size="11" font-weight="bold" fill="#e11d48">?</text>
-        <text x="${cx - 24}" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="bold" fill="#e11d48">?</text>
-        <text x="${cx + 24}" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="bold" fill="#e11d48">?</text>
+        <text x="${px}" y="${py + 17}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0f172a">Park 公園</text>
+        ${compass}
       </svg>
     `;
+  }
+
+  function renderQ17() {
+    return renderQ17Grid('D');
   }
 
   function renderQ20() {
@@ -490,5 +484,19 @@
   root.renderQuestionDiagram = function (svgId) {
     if (!svgId || !RENDERERS[svgId]) return '';
     return `<div class="my-3 flex justify-center">${RENDERERS[svgId]()}</div>`;
+  };
+
+  root.renderOptionDiagram = function (svgOpt) {
+    if (!svgOpt) return '';
+    if (svgOpt.startsWith('q5')) {
+      const k = svgOpt.slice(2);
+      const figs = q5Figures();
+      return figs[k] ? `<svg viewBox="0 0 140 135" class="w-full" style="height:105px;display:block;">${figs[k]}</svg>` : '';
+    }
+    if (svgOpt.startsWith('q17')) {
+      const k = svgOpt.slice(3);
+      return renderQ17Grid(k);
+    }
+    return '';
   };
 }(typeof window !== 'undefined' ? window : globalThis));

@@ -112,6 +112,8 @@
   const qZh = document.getElementById('qZh');
   const qEn = document.getElementById('qEn');
   const qDiagram = document.getElementById('qDiagram');
+  const answerPromptLabel = document.getElementById('answerPromptLabel');
+  const mcInputWrap = document.getElementById('mcInputWrap');
   const stdInputWrap = document.getElementById('stdInputWrap');
   const dateInputWrap = document.getElementById('dateInputWrap');
   const ansInput = document.getElementById('ansInput');
@@ -878,8 +880,29 @@
     // Configure input type
     hintBox.classList.add('hidden');
     feedbackBox.classList.add('hidden');
+    mcInputWrap.dataset.selected = '';
 
-    if (q.inputType === 'date_md') {
+    if (q.inputType === 'mc') {
+      answerPromptLabel.textContent = '🔘 請選出正確的答案（四選一）：';
+      stdInputWrap.classList.add('hidden');
+      dateInputWrap.classList.add('hidden');
+      helperChips.classList.add('hidden');
+      mcInputWrap.classList.remove('hidden');
+
+      mcInputWrap.innerHTML = (q.options || []).map(opt => {
+        const svgHtml = opt.svgOpt && window.renderOptionDiagram ? window.renderOptionDiagram(opt.svgOpt) : '';
+        return `<button type="button" class="mc-btn" data-key="${opt.key}">
+          <span class="mc-key">${opt.key}</span>
+          <div style="flex:1;min-width:0;">
+            ${svgHtml}
+            <div style="font-weight:700;font-size:15px;color:#0f172a;">${opt.zh}</div>
+            ${showEnglish && !opt.svgOpt ? `<div class="mc-en" style="font-size:12px;color:#64748b;margin-top:2px;">${opt.en}</div>` : ''}
+          </div>
+        </button>`;
+      }).join('');
+    } else if (q.inputType === 'date_md') {
+      answerPromptLabel.textContent = '✏️ 請在空格填寫答案（計算題，無選項）：';
+      mcInputWrap.classList.add('hidden');
       stdInputWrap.classList.add('hidden');
       dateInputWrap.classList.remove('hidden');
       dateMonth.value = '';
@@ -887,6 +910,8 @@
       helperChips.classList.add('hidden');
       setTimeout(() => dateMonth.focus(), 80);
     } else {
+      answerPromptLabel.textContent = '✏️ 請在空格填寫答案（計算題，無選項）：';
+      mcInputWrap.classList.add('hidden');
       dateInputWrap.classList.add('hidden');
       stdInputWrap.classList.remove('hidden');
       ansInput.value = '';
@@ -927,7 +952,15 @@
     if (solved) {
       const rec = student.answers[q.id];
       const lastGood = rec && rec.history ? rec.history.find(h => h.correct) : null;
-      if (lastGood && q.inputType !== 'date_md') ansInput.value = lastGood.value;
+      if (lastGood) {
+        if (q.inputType === 'mc') {
+          mcInputWrap.dataset.selected = lastGood.value;
+          const btn = mcInputWrap.querySelector(`.mc-btn[data-key="${lastGood.value}"]`);
+          if (btn) btn.classList.add('selected');
+        } else if (q.inputType !== 'date_md') {
+          ansInput.value = lastGood.value;
+        }
+      }
       feedbackBox.className = 'feedback-box fb-ok';
       feedbackBox.innerHTML = `✅ 你已經通過這關了！<br><strong>解析：</strong>${q.explanation}`;
       feedbackBox.classList.remove('hidden');
@@ -943,6 +976,14 @@
     qModal.classList.add('hidden');
     syncStudentState(isSolved(currentLevel) ? 'platforming' : 'platforming');
   }
+
+  mcInputWrap.addEventListener('click', e => {
+    const btn = e.target.closest('.mc-btn');
+    if (!btn) return;
+    mcInputWrap.querySelectorAll('.mc-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    mcInputWrap.dataset.selected = btn.dataset.key;
+  });
 
   helperChips.addEventListener('click', e => {
     const btn = e.target.closest('.chip-btn');
@@ -967,7 +1008,15 @@
     if (!q || !student) return;
 
     let raw = '';
-    if (q.inputType === 'date_md') {
+    if (q.inputType === 'mc') {
+      raw = mcInputWrap.dataset.selected || '';
+      if (!raw) {
+        feedbackBox.className = 'feedback-box fb-err';
+        feedbackBox.textContent = '請先點選 A、B、C 或 D 其中一個選項！';
+        feedbackBox.classList.remove('hidden');
+        return;
+      }
+    } else if (q.inputType === 'date_md') {
       const m = dateMonth.value.trim();
       const d = dateDay.value.trim();
       if (!m || !d) {

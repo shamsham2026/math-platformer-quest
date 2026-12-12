@@ -91,24 +91,21 @@
       id: 2,
       world: 1,
       topic: '因數與倍數',
-      adapted: true,
-      zh: 'P 和 Q 是正整數。如果 P = 8Q，「Q 是 8 的因數」這句話不一定正確。請寫出任何一個能證明它不正確的 Q 值（正整數）。',
-      en: 'P and Q are positive whole numbers with P = 8Q. The statement "Q is a factor of 8" is not always true. Enter any positive whole number Q that disproves it.',
-      inputType: 'text',
-      placeholder: '例如輸入一個正整數',
-      unit: '',
-      answerDisplay: '任何不是 8 的因數的正整數（如 3、5、6、7…）',
-      hint: '8 的因數只有 1、2、4、8。試隨便找一個不是 1、2、4、8 的正整數代入 Q！',
-      explanation: '當 Q = 3 時，P = 8 × 3 = 24，符合 P = 8Q，但 3 不是 8 的因數。所以「Q 是 8 的因數」不一定正確（任何非 1, 2, 4, 8 的正整數皆可）。',
+      zh: 'P 和 Q 是整數。如果 P = 8Q，下列哪一項不一定是正確的？',
+      en: 'P and Q are whole numbers. If P = 8Q, which of the following is not always correct?',
+      inputType: 'mc',
+      options: [
+        { key: 'A', zh: 'P 是 8 的倍數', en: 'P is a multiple of 8' },
+        { key: 'B', zh: 'Q 是 8 的因數', en: 'Q is a factor of 8' },
+        { key: 'C', zh: '8 是 P 的因數', en: '8 is a factor of P' },
+        { key: 'D', zh: 'P 是 Q 的倍數', en: 'P is a multiple of Q' }
+      ],
+      correctKey: 'B',
+      answerDisplay: 'B（Q 是 8 的因數）',
+      hint: '試代入一個不是 8 的因數的整數給 Q，例如 Q = 3，看看哪一項不成立！',
+      explanation: '當 Q = 3 時，P = 8 × 3 = 24，符合 P = 8Q，但 Q (= 3) 並不是 8 的因數，因此 B 不一定正確。',
       validate(raw) {
-        const p = parseNumericOrFraction(raw);
-        if (!p || p.type !== 'decimal' || !Number.isInteger(p.value) || p.value <= 0) {
-          return { correct: false, feedback: '請輸入一個大於 0 的整數喔！' };
-        }
-        if (8 % p.value === 0) {
-          return { correct: false, feedback: `當 Q = ${p.value} 時，${p.value} 剛好是 8 的因數，試找另一個不是 8 的因數的正整數！` };
-        }
-        return { correct: true };
+        return { correct: normalizeText(raw).toUpperCase() === 'B' };
       }
     },
     {
@@ -152,27 +149,21 @@
       id: 5,
       world: 1,
       topic: '分數比較',
-      adapted: true,
-      zh: '觀察以下四個圖形，找出陰影部分佔全圖分數值最小的圖形，並寫出該分數（以最簡分數作答）。',
-      en: 'Observe the four figures below. Find the figure with the smallest fraction of shaded parts, and write that fraction in simplest form.',
-      svgId: 'q5',
-      inputType: 'fraction',
-      placeholder: '例：4/9',
-      unit: '',
-      answerDisplay: '4/9',
+      zh: '下列哪一個圖形，它的陰影部分佔全圖的分數值最小？',
+      en: 'Which of the following figures has the smallest fraction of shaded parts?',
+      inputType: 'mc',
+      options: [
+        { key: 'A', zh: '圖 A', en: 'Figure A', svgOpt: 'q5A' },
+        { key: 'B', zh: '圖 B', en: 'Figure B', svgOpt: 'q5B' },
+        { key: 'C', zh: '圖 C', en: 'Figure C', svgOpt: 'q5C' },
+        { key: 'D', zh: '圖 D', en: 'Figure D', svgOpt: 'q5D' }
+      ],
+      correctKey: 'D',
+      answerDisplay: 'D（4/9）',
       hint: '分別數出每個圖形的「陰影格數 / 總等份數」並化簡，然後比較大小！',
-      explanation: '前三個圖形的陰影部分分別是 4/8 = 1/2、4/8 = 1/2 和 8/16 = 1/2；第四個 3×3 正方形網格有 4 格陰影，佔 4/9，小於 1/2，因此最小分數是 4/9。',
+      explanation: 'A、B、C 的陰影部分分別佔 4/8 = 1/2、4/8 = 1/2 和 8/16 = 1/2；D 是 3×3 正方形網格中有 4 格陰影，佔 4/9，小於 1/2，因此 D 最小。',
       validate(raw) {
-        const p = parseNumericOrFraction(raw);
-        if (!p) return { correct: false };
-        if (Math.abs(p.value - 4 / 9) < 1e-6) {
-          if (p.type === 'fraction' && gcd(p.num, p.den) > 1) {
-            return { correct: false, feedback: '分數值啱喇，不過記得要寫成最簡分數喔！' };
-          }
-          if (p.type === 'fraction') return { correct: true };
-          return { correct: false, feedback: '請用分數形式（例如 a/b）作答！' };
-        }
-        return { correct: false };
+        return { correct: normalizeText(raw).toUpperCase() === 'D' };
       }
     },
     {
@@ -347,98 +338,107 @@
       id: 15,
       world: 3,
       topic: '平面圖形與多邊形',
-      adapted: true,
-      zh: '上圖是一個由 P、Q、R 和 S 組成的正八邊形。請判斷圖形 S 是哪一種多邊形？（填寫形狀名稱，如：三角形、四邊形…）',
-      en: 'The figure shows a regular octagon formed by shapes P, Q, R and S. What polygon is shape S? (e.g. triangle, quadrilateral...)',
+      zh: '上圖是一個由 P、Q、R 和 S 組成的正八邊形，下列哪一項是不正確的？',
+      en: 'The above figure is a regular octagon formed by shapes P, Q, R and S. Which of the following statements is incorrect?',
       svgId: 'q15',
-      inputType: 'text',
-      placeholder: '輸入圖形名稱（如：五邊形）',
-      unit: '',
-      answerDisplay: '五邊形',
-      hint: '沿著圖形 S 的外圍數一數它總共有多少條邊！',
-      explanation: '圖形 S 共有 5 條邊（3 條正八邊形的邊加上 2 條內部對角線），因此它是一個五邊形 (pentagon)。',
+      inputType: 'mc',
+      options: [
+        { key: 'A', zh: 'P 是等腰三角形', en: 'P is an isosceles triangle' },
+        { key: 'B', zh: 'P 和 Q 組成一個梯形', en: 'P and Q make up a trapezium' },
+        { key: 'C', zh: 'R 是直角三角形', en: 'R is a right-angled triangle' },
+        { key: 'D', zh: 'S 是六邊形', en: 'S is a hexagon' }
+      ],
+      correctKey: 'D',
+      answerDisplay: 'D（S 是五邊形，不是六邊形）',
+      hint: '逐一檢查每個圖形的邊數和特徵，特別留意圖形 S 一共有多少條邊！',
+      explanation: '圖形 S 共有 5 條邊（3 條正八邊形的邊加上 2 條內部線段），是一個五邊形而不是六邊形，所以 D 不正確。',
       validate(raw) {
-        const s = normalizeText(raw).toLowerCase().replace(/\s+/g, '');
-        const valid = ['五邊形', '五边形', '五邊', '5邊形', '5邊', '5', 'pentagon'];
-        return { correct: valid.includes(s) };
+        return { correct: normalizeText(raw).toUpperCase() === 'D' };
       }
     },
     {
       id: 16,
       world: 3,
       topic: '立體圖形摺紙圖樣',
-      adapted: true,
-      zh: '上圖的摺紙圖樣可摺成哪一種立體圖形？（填寫立體圖形名稱）',
+      zh: '上圖的摺紙圖樣可摺成哪一種立體圖形？',
       en: 'What type of 3-D shape can be formed by folding the above net?',
       svgId: 'q16',
-      inputType: 'text',
-      placeholder: '輸入立體圖形名稱',
-      unit: '',
-      answerDisplay: '長方體（或四角柱）',
+      inputType: 'mc',
+      options: [
+        { key: 'A', zh: '三角柱', en: 'Triangular prism' },
+        { key: 'B', zh: '長方體', en: 'Cuboid' },
+        { key: 'C', zh: '五角柱', en: 'Pentagonal prism' },
+        { key: 'D', zh: '六角柱', en: 'Hexagonal prism' }
+      ],
+      correctKey: 'B',
+      answerDisplay: 'B（長方體）',
       hint: '數一數中間排成一列的長方形側面共有多少個！',
-      explanation: '摺紙圖樣中間有 4 個長方形側面，上下各有摺合的底面翼片，可摺成一個長方體 / 四角柱 (cuboid)。',
+      explanation: '摺紙圖樣中間有 4 個長方形側面，上下各有摺合的底面翼片，可摺成一個長方體 (cuboid)。',
       validate(raw) {
-        const s = normalizeText(raw).toLowerCase().replace(/\s+/g, '');
-        const valid = ['長方體', '长方体', '四角柱', '四角柱體', '正方柱', 'cuboid', 'rectangularprism', 'squareprism'];
-        return { correct: valid.includes(s) };
+        return { correct: normalizeText(raw).toUpperCase() === 'B' };
       }
     },
     {
       id: 17,
       world: 3,
       topic: '方向與位置',
-      adapted: true,
-      zh: '如果公園在小屋的西北方，那麼圖中方向坐標的「北 (N)」箭嘴應該指向哪個方向？（填：上、下、左 或 右）',
-      en: 'If the park is to the northwest of the house, which direction on the screen should the North (N) arrow point to? (up, down, left, or right)',
-      svgId: 'q17',
-      inputType: 'text',
-      placeholder: '填：上、下、左 或 右',
-      unit: '',
-      answerDisplay: '下',
-      hint: '從小屋走到公園是往紙面的「右下方」走。如果「右下方」代表「西北方」，把日常的指南針旋轉 180°，北 (N) 就會指向哪裡？',
-      explanation: '公園在小屋的右下方；若右下方是西北方，代表方向轉了 180°：下方是北 (N)、右方是西 (W)、上方是南 (S)、左方是東 (E)。所以「北 (N)」指向「下」。',
+      zh: '如果公園在小屋的西北方，下列哪一個圖的方向坐標是正確的？',
+      en: 'If the park is to the northwest of the house, which of the following figures has the correct compass sign?',
+      inputType: 'mc',
+      options: [
+        { key: 'A', zh: '圖 A', en: 'Figure A', svgOpt: 'q17A' },
+        { key: 'B', zh: '圖 B', en: 'Figure B', svgOpt: 'q17B' },
+        { key: 'C', zh: '圖 C', en: 'Figure C', svgOpt: 'q17C' },
+        { key: 'D', zh: '圖 D', en: 'Figure D', svgOpt: 'q17D' }
+      ],
+      correctKey: 'D',
+      answerDisplay: 'D（北 N 指向下方）',
+      hint: '從小屋走到公園是往紙面的「右下方」走。若「右下方」代表「西北方」，把日常指南針旋轉 180°，N 會指向哪裡？',
+      explanation: '公園在小屋的右下方；若右下方是西北方，代表方向轉了 180°：下方是北 (N)、右方是西 (W)、上方是南 (S)、左方是東 (E)，故 D 正確。',
       validate(raw) {
-        const s = normalizeText(raw).toLowerCase().replace(/\s+/g, '');
-        const valid = ['下', '下方', '向下', '下面', 'down', 'bottom', 'downward', 'downwards'];
-        return { correct: valid.includes(s) };
+        return { correct: normalizeText(raw).toUpperCase() === 'D' };
       }
     },
     {
       id: 18,
       world: 3,
       topic: '圓的認識',
-      adapted: true,
-      zh: '填寫正確的數學名詞：一個圓的周界就是它的 ______。（請填寫兩個字的中文名詞，或英文名詞）',
-      en: 'Fill in the math term: The perimeter of a circle is called its ______.',
-      inputType: 'text',
-      placeholder: '輸入數學名詞',
-      unit: '',
-      answerDisplay: '圓周',
-      hint: '想一想圓形的周界在數學上有什麼專用名稱？（圓＿）',
-      explanation: '一個圓的周界稱為它的「圓周」(circumference)。另外直徑是半徑的 2 倍，亦是圓內最長的線段。',
+      zh: '下列哪一項有關圓的描述是正確的？',
+      en: 'Which of the following statements about a circle is correct?',
+      inputType: 'mc',
+      options: [
+        { key: 'A', zh: '一個圓的圓周就是它的周界。', en: 'The circumference of a circle is same as its perimeter.' },
+        { key: 'B', zh: '半徑的長度是直徑的兩倍。', en: 'The length of radius is twice that of diameter.' },
+        { key: 'C', zh: '圓上的點與圓心的距離不一定相等。', en: 'All the points on a circle are not at equidistant from its centre.' },
+        { key: 'D', zh: '半徑是圓內最長的線段。', en: 'A radius is the longest line segment in a circle.' }
+      ],
+      correctKey: 'A',
+      answerDisplay: 'A（一個圓的圓周就是它的周界）',
+      hint: '逐一檢視圓周、半徑與直徑的定義：直徑是半徑的 2 倍，亦是圓內最長的線段。',
+      explanation: 'A 正確：圓的周界稱為圓周。B 錯（直徑才是半徑的 2 倍）；C 錯（圓上所有點與圓心距離相等）；D 錯（直徑才是圓內最長線段）。',
       validate(raw) {
-        const s = normalizeText(raw).toLowerCase().replace(/\s+/g, '');
-        const valid = ['圓周', '圆周', '圓週', '圓周長', 'circumference'];
-        return { correct: valid.includes(s) };
+        return { correct: normalizeText(raw).toUpperCase() === 'A' };
       }
     },
     {
       id: 19,
       world: 4,
       topic: '立體圖形截面',
-      adapted: true,
-      zh: '小琪將一個立體圖形平放，然後進行橫切，如果她得出一個圓形的截面，請寫出其中一種符合條件的立體圖形名稱。',
-      en: 'Kay placed a 3-D shape on a horizontal surface and cut through it horizontally, getting a circular cross section. Name one 3-D shape it could be.',
-      inputType: 'text',
-      placeholder: '輸入立體圖形名稱',
-      unit: '',
-      answerDisplay: '圓錐（或圓柱、球體）',
-      hint: '想一想哪些立體圖形平放後橫切，切面會是圓形？（角柱/角錐切出來會是多邊形喔！）',
-      explanation: '把圓錐、圓柱或球體平放並進行橫切，都可以得出圓形的截面！',
+      zh: '小琪將一個立體圖形平放，然後進行橫切，如果她得出一個圓形的截面，它是以下哪一種立體圖形？',
+      en: 'Kay placed a 3-D shape on a horizontal surface and cut through it horizontally. If she got a circular cross section, which of the following 3-D shape was it?',
+      inputType: 'mc',
+      options: [
+        { key: 'A', zh: '圓錐', en: 'Cone' },
+        { key: 'B', zh: '三角柱', en: 'Triangular prism' },
+        { key: 'C', zh: '四角錐', en: 'Quadrilateral pyramid' },
+        { key: 'D', zh: '五角柱', en: 'Pentagonal prism' }
+      ],
+      correctKey: 'A',
+      answerDisplay: 'A（圓錐）',
+      hint: '角柱與角錐橫切出來的截面會是多邊形，只有曲面底圓的立體平放橫切才會得出圓形！',
+      explanation: '把圓錐平放後橫切，切面是圓形；三角柱、四角錐和五角柱平放橫切的切面均為多邊形。',
       validate(raw) {
-        const s = normalizeText(raw).toLowerCase().replace(/\s+/g, '');
-        const valid = ['圓錐', '圓錐體', '圆锥', '圆锥体', 'cone', '圓柱', '圓柱體', '圆柱', '圆柱体', 'cylinder', '球', '球體', '球体', 'sphere'];
-        return { correct: valid.includes(s) };
+        return { correct: normalizeText(raw).toUpperCase() === 'A' };
       }
     },
     {
@@ -596,22 +596,22 @@
       id: 28,
       world: 5,
       topic: '複式棒形圖',
-      adapted: true,
-      zh: '根據以上的統計圖，黃太上月於「惠眾」和「千佳」兩間超級市場花費的總金額是多少元？',
-      en: 'According to the above graph, what was the total amount of money spent by Mrs Wong at WaiChong and ChinKai last month (in dollars)?',
+      zh: '根據以上的統計圖，以下哪一項是正確的？',
+      en: 'According to the above graph, which of the following is correct?',
       svgId: 'q28',
-      inputType: 'text',
-      placeholder: '輸入總金額（元）',
-      unit: '元 ($)',
-      answerDisplay: '$1100',
-      hint: '注意縱軸單位是「百元」！找出黃太在惠眾和千佳分別花費多少百元，相加再乘 100。',
-      explanation: '黃太在惠眾花費 7.5 百元（$750），在千佳花費 3.5 百元（$350），總額 = $750 + $350 = $1100。',
+      inputType: 'mc',
+      options: [
+        { key: 'A', zh: '黃太花費的總額是 $1100。', en: 'The total amount of money spent by Mrs Wong was $1100.' },
+        { key: 'B', zh: '李太於惠眾花費的金額比於千佳花費的少 $200。', en: 'Mrs Lee spent $200 less at WaiChong than at ChinKai.' },
+        { key: 'C', zh: '陳太於千佳花費的金額比於惠眾花費的多 $300。', en: 'Mrs Chan spent $300 more at ChinKai than at WaiChong.' },
+        { key: 'D', zh: '何太於千佳花費的金額是於惠眾花費的 4 倍。', en: 'The money spent by Mrs Ho at ChinKai is four times that at WaiChong.' }
+      ],
+      correctKey: 'A',
+      answerDisplay: 'A（黃太花費的總額是 $1100）',
+      hint: '注意縱軸單位是「百元」！逐一核對每位女士在惠眾和千佳的棒形高度。',
+      explanation: '黃太：惠眾 $750 + 千佳 $350 = $1100（A 正確）。李太差額為 $600 − $350 = $250；陳太千佳比惠眾少 $300；何太 700 ÷ 200 = 3.5 倍。',
       validate(raw) {
-        const p = parseNumericOrFraction(raw);
-        if (p && Math.abs(p.value - 11) < 1e-6) {
-          return { correct: false, feedback: '留意縱軸單位是「百元」，11 百元即是多少元呢？' };
-        }
-        return { correct: Boolean(p && Math.abs(p.value - 1100) < 1e-9) };
+        return { correct: normalizeText(raw).toUpperCase() === 'A' };
       }
     },
     {
