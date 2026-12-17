@@ -3,8 +3,10 @@
 
   const params = new URLSearchParams(location.search);
   const ROOM = (params.get('room') || 'sham2026-p6').replace(/[^a-zA-Z0-9_-]/g, '');
-  const DATA_TOPIC = `mq-data-${ROOM}-v1`;
-  const CTRL_TOPIC = `mq-ctrl-${ROOM}-v1`;
+  const PAPER = Math.max(1, Math.min(6, Number(params.get('paper')) || 1));
+  const DATA_TOPIC = `mq-data-${ROOM}-p${PAPER}-v1`;
+  const CTRL_TOPIC = `mq-ctrl-${ROOM}-p${PAPER}-v1`;
+  const STU_KEY = `mq_cloud_stu_p${PAPER}`;
   const NTFY_BASE = 'https://ntfy.sh';
 
   let detectedMode = null; // 'server' | 'cloud'
@@ -40,14 +42,14 @@
   // Local student record in cloud mode
   function loadLocalStudent() {
     try {
-      return JSON.parse(sessionStorage.getItem('mq_cloud_stu_obj') || 'null');
+      return JSON.parse(sessionStorage.getItem(STU_KEY) || 'null');
     } catch (_) {
       return null;
     }
   }
   function saveLocalStudent(s) {
     try {
-      sessionStorage.setItem('mq_cloud_stu_obj', JSON.stringify(s));
+      sessionStorage.setItem(STU_KEY, JSON.stringify(s));
     } catch (_) {}
   }
 
@@ -75,24 +77,25 @@
   }
 
   const API = {
+    PAPER,
     getMode: detectMode,
 
     async getInfo() {
       const mode = await detectMode();
       if (mode === 'server') {
-        const res = await fetch('/api/info');
+        const res = await fetch(`/api/info?paper=${PAPER}`);
         return res.json();
       }
-      return { mode: 'cloud', room: ROOM, ips: [], port: '' };
+      return { mode: 'cloud', room: ROOM, paper: PAPER, ips: [], port: '' };
     },
 
     async joinStudent({ id, name, seatNo, avatar }) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const res = await fetch('/api/student/join', {
+        const res = await fetch(`/api/student/join?paper=${PAPER}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, name, seatNo, avatar })
+          body: JSON.stringify({ id, name, seatNo, avatar, paper: PAPER })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '連線失敗');
@@ -128,10 +131,10 @@
     async updateStudentState({ id, currentQ, status, coins }) {
       const mode = await detectMode();
       if (mode === 'server') {
-        await fetch('/api/student/state', {
+        await fetch(`/api/student/state?paper=${PAPER}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, currentQ, status, coins })
+          body: JSON.stringify({ id, currentQ, status, coins, paper: PAPER })
         });
         return;
       }
@@ -163,17 +166,17 @@
     async submitAnswer({ id, qId, answer }) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const res = await fetch('/api/student/answer', {
+        const res = await fetch(`/api/student/answer?paper=${PAPER}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, qId, answer })
+          body: JSON.stringify({ id, qId, answer, paper: PAPER })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '提交失敗');
         return data;
       }
 
-      const q = root.MATH_QUESTIONS.getQuestion(qId);
+      const q = root.MATH_QUESTIONS.getQuestion(qId, PAPER);
       const student = loadLocalStudent();
       if (!q || !student) throw new Error('資料異常，請重新整理頁面');
 
@@ -232,7 +235,7 @@
     async connectStudentStream(studentId, onConfig) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const sse = new EventSource(`/api/student/stream?id=${encodeURIComponent(studentId)}`);
+        const sse = new EventSource(`/api/student/stream?id=${encodeURIComponent(studentId)}&paper=${PAPER}`);
         sse.addEventListener('config', e => {
           try { onConfig(JSON.parse(e.data)); } catch (_) {}
         });
@@ -255,7 +258,7 @@
     async connectTeacherStream(handlers) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const es = new EventSource('/api/teacher/stream');
+        const es = new EventSource(`/api/teacher/stream?paper=${PAPER}`);
         es.onopen = handlers.onOpen;
         es.onerror = handlers.onError;
         es.addEventListener('snapshot', e => handlers.onSnapshot(JSON.parse(e.data)));
@@ -279,7 +282,7 @@
         students: [],
         teacherConfig,
         activityLog: [],
-        serverInfo: { mode: 'cloud', room: ROOM, ips: [], port: '' }
+        serverInfo: { mode: 'cloud', room: ROOM, paper: PAPER, ips: [], port: '' }
       });
 
       function ensureStudent(p) {
@@ -386,10 +389,10 @@
     async sendTeacherControl(payload) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const res = await fetch('/api/teacher/control', {
+        const res = await fetch(`/api/teacher/control?paper=${PAPER}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(Object.assign({}, payload, { paper: PAPER }))
         });
         return res.json();
       }
@@ -405,7 +408,7 @@
       } else if (payload.action === 'toggle_pause') {
         next.paused = Boolean(payload.paused);
       } else if (payload.action === 'broadcast_hint') {
-        const q = root.MATH_QUESTIONS.getQuestion(Number(payload.qId));
+        const q = root.MATH_QUESTIONS.getQuestion(Number(payload.qId), PAPER);
         next.hintBroadcast = q ? { qId: q.id, text: payload.text || q.hint, at: Date.now() } : null;
       } else if (payload.action === 'clear_hint') {
         next.hintBroadcast = null;

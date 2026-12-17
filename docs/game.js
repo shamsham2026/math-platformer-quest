@@ -1,7 +1,15 @@
 (function () {
   'use strict';
 
-  const { QUESTIONS, WORLDS, getQuestion } = window.MATH_QUESTIONS;
+  const urlParams = new URLSearchParams(location.search);
+  const PAPER = Math.max(1, Math.min(6, Number(urlParams.get('paper')) || 1));
+  const PAPER_META = window.MATH_QUESTIONS.getPaper(PAPER);
+  const WORLDS = PAPER_META.worlds;
+  const GAME_TYPE = PAPER_META.gameType || 'platformer';
+  const MINI_ENGINE = GAME_TYPE !== 'platformer' && window.MATH_MINI_GAMES ? window.MATH_MINI_GAMES[GAME_TYPE] : null;
+  function getQuestion(id) {
+    return window.MATH_QUESTIONS.getQuestion(id, PAPER);
+  }
 
   // --- Audio (Web Audio API synth, zero external assets) ---
   let audioCtx = null;
@@ -131,6 +139,26 @@
   const mapContent = document.getElementById('mapContent');
   const pauseOverlay = document.getElementById('pauseOverlay');
 
+  // Apply paper title & control hints to UI
+  const joinPaperBadge = document.getElementById('joinPaperBadge');
+  const joinGameSubtitle = document.getElementById('joinGameSubtitle');
+  const controlsTip = document.getElementById('controlsTip');
+  const btnUpEl = document.getElementById('btnUp');
+  const btnDownEl = document.getElementById('btnDown');
+  const btnJumpEl = document.getElementById('btnJump');
+  if (joinPaperBadge) joinPaperBadge.textContent = `${PAPER_META.gameIcon} ${PAPER_META.titleZh} · ${PAPER_META.gameZh}`;
+  if (joinGameSubtitle) joinGameSubtitle.textContent = `${PAPER_META.titleEn} · ${PAPER_META.gameEn}（1–30 題）`;
+  if (controlsTip) controlsTip.textContent = `⌨️ 操作：${PAPER_META.controlsZh} | 右上角可「直接開題」或「看地圖」`;
+  if (MINI_ENGINE) {
+    if (MINI_ENGINE.usesFourWay) {
+      if (btnUpEl) btnUpEl.classList.remove('hidden');
+      if (btnDownEl) btnDownEl.classList.remove('hidden');
+    }
+    if (btnJumpEl && MINI_ENGINE.actionLabel) {
+      btnJumpEl.textContent = MINI_ENGINE.actionLabel;
+    }
+  }
+
   // --- Join Logic ---
   avatarGrid.addEventListener('click', e => {
     const btn = e.target.closest('.avatar-btn');
@@ -152,7 +180,7 @@
       const data = await window.MQ_SYNC.joinStudent({ id: savedId, name, seatNo, avatar: selectedAvatar });
       student = data.student;
       teacherConfig = data.teacherConfig || teacherConfig;
-      sessionStorage.setItem('mq_student_id', student.id);
+      sessionStorage.setItem(`mq_student_id_p${PAPER}`, student.id);
       sessionStorage.setItem('mq_student_name', student.name);
       sessionStorage.setItem('mq_student_seat', student.seatNo || '');
       sessionStorage.setItem('mq_student_avatar', student.avatar || '🦊');
@@ -176,14 +204,14 @@
     if (e.key === 'Enter') joinGame(null);
   });
 
-  // Auto-rejoin if sessionStorage has student info
+  // Auto-rejoin if sessionStorage has student info for this paper
   (function tryAutoRejoin() {
-    const sid = sessionStorage.getItem('mq_student_id');
+    const sid = sessionStorage.getItem(`mq_student_id_p${PAPER}`);
     const sname = sessionStorage.getItem('mq_student_name');
+    if (sname) stuName.value = sname;
+    stuSeat.value = sessionStorage.getItem('mq_student_seat') || '';
+    selectedAvatar = sessionStorage.getItem('mq_student_avatar') || '🦊';
     if (sid && sname) {
-      stuName.value = sname;
-      stuSeat.value = sessionStorage.getItem('mq_student_seat') || '';
-      selectedAvatar = sessionStorage.getItem('mq_student_avatar') || '🦊';
       joinGame(sid);
     }
   })();
@@ -241,7 +269,7 @@
 
     hudAvatar.textContent = student.avatar || '🦊';
     hudName.textContent = student.seatNo ? `${student.name} (${student.seatNo})` : student.name;
-    hudWorld.textContent = `世界 ${w.id} · ${w.nameZh} · ${q.topic}`;
+    hudWorld.textContent = `${PAPER_META.gameIcon} ${PAPER_META.titleZh} · ${w.nameZh} · ${q.topic}`;
     hudLevel.textContent = `第 ${currentLevel} / 30 關`;
     hudSolved.textContent = solvedCount;
     hudCoins.textContent = student.coins || 0;
@@ -253,7 +281,7 @@
   const ctx = canvas.getContext('2d');
   const W = 960, H = 480;
 
-  const keys = { left: false, right: false, jump: false };
+  const keys = { left: false, right: false, up: false, down: false, jump: false, action: false };
   let jumpBuffer = 0;
 
   // Bind keyboard
@@ -267,25 +295,51 @@
     }
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
-    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      keys.up = true;
+      if (!MINI_ENGINE || GAME_TYPE === 'tower') {
+        if (!keys.jump) jumpBuffer = 8;
+        keys.jump = true;
+      }
+    }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      e.preventDefault();
+      keys.down = true;
+    }
+    if (e.code === 'Space') {
       e.preventDefault();
       if (!keys.jump) jumpBuffer = 8;
       keys.jump = true;
+      keys.action = true;
     }
-    if (e.code === 'KeyE' && level && distToChest() < 75) {
-      openQuestionModal();
+    if (e.code === 'KeyE') {
+      if (MINI_ENGINE) {
+        if (distToChest() < 80) openQuestionModal();
+      } else if (level && distToChest() < 75) {
+        openQuestionModal();
+      }
     }
   });
 
   window.addEventListener('keyup', e => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
-    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.jump = false;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      keys.up = false;
+      if (!MINI_ENGINE || GAME_TYPE === 'tower') keys.jump = false;
+    }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+    if (e.code === 'Space') {
+      keys.jump = false;
+      keys.action = false;
+    }
   });
 
   // Bind touch buttons
   function bindTouch(id, onDown, onUp) {
     const el = document.getElementById(id);
+    if (!el) return;
     const start = e => { e.preventDefault(); el.classList.add('pressed'); onDown(); };
     const end = e => { e.preventDefault(); el.classList.remove('pressed'); onUp(); };
     el.addEventListener('touchstart', start, { passive: false });
@@ -301,7 +355,9 @@
   }
   bindTouch('btnLeft', () => { keys.left = true; }, () => { keys.left = false; });
   bindTouch('btnRight', () => { keys.right = true; }, () => { keys.right = false; });
-  bindTouch('btnJump', () => { jumpBuffer = 8; keys.jump = true; }, () => { keys.jump = false; });
+  bindTouch('btnUp', () => { keys.up = true; }, () => { keys.up = false; });
+  bindTouch('btnDown', () => { keys.down = true; }, () => { keys.down = false; });
+  bindTouch('btnJump', () => { jumpBuffer = 8; keys.jump = true; keys.action = true; }, () => { keys.jump = false; keys.action = false; });
 
   // Deterministic pseudo-random per level
   function seededRng(seed) {
@@ -408,23 +464,34 @@
     return Boolean(student && student.answers && student.answers[qId] && student.answers[qId].solved);
   }
 
+  let miniState = null;
+
   function loadLevel(qId) {
     currentLevel = Math.max(1, Math.min(30, qId));
-    level = buildLevel(currentLevel);
-    player = {
-      x: 70,
-      y: 340,
-      vx: 0,
-      vy: 0,
-      w: 34,
-      h: 40,
-      onGround: false,
-      jumpsLeft: 2,
-      facing: 1,
-      safeX: 70,
-      safeY: 340,
-      invuln: 0
-    };
+    const q = getQuestion(currentLevel);
+    const world = WORLDS.find(w => w.id === q.world) || WORLDS[0];
+    if (MINI_ENGINE) {
+      miniState = MINI_ENGINE.init(currentLevel, world, student);
+      level = { world, chest: { x: 480, y: 240, w: 40, h: 40 } };
+      player = { x: 100, y: 240, w: 34, h: 40 };
+    } else {
+      miniState = null;
+      level = buildLevel(currentLevel);
+      player = {
+        x: 70,
+        y: 340,
+        vx: 0,
+        vy: 0,
+        w: 34,
+        h: 40,
+        onGround: false,
+        jumpsLeft: 2,
+        facing: 1,
+        safeX: 70,
+        safeY: 340,
+        invuln: 0
+      };
+    }
     particles = [];
     floatTexts = [];
     updateHUD();
@@ -462,8 +529,52 @@
   let chestCooldown = 0;
   let winCooldown = 0;
 
+  function updateParticlesAndFloatTexts() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.14;
+      p.life--;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const f = floatTexts[i];
+      f.y -= 0.7;
+      f.life--;
+      if (f.life <= 0) floatTexts.splice(i, 1);
+    }
+  }
+
   function updatePhysics() {
     if (!level || !player || modalOpen || teacherConfig.paused || !mapModal.classList.contains('hidden')) return;
+
+    if (MINI_ENGINE && miniState) {
+      MINI_ENGINE.update(miniState, {
+        keys,
+        jumpBuffer,
+        clearJumpBuffer: () => { jumpBuffer = 0; },
+        W,
+        H,
+        solved: isSolved(currentLevel),
+        cb: {
+          playSound,
+          spawnBurst,
+          addFloatText,
+          openQuestion: openQuestionModal,
+          advanceNext: () => {
+            if (winCooldown === 0) { winCooldown = 70; advanceNextLevel(); }
+          },
+          addCoin: n => {
+            if (student) { student.coins = (student.coins || 0) + (n || 1); updateHUD(); syncStudentState('platforming'); }
+          }
+        }
+      });
+      if (jumpBuffer > 0) jumpBuffer--;
+      if (winCooldown > 0) winCooldown--;
+      updateParticlesAndFloatTexts();
+      return;
+    }
 
     frameTick++;
     if (chestCooldown > 0) chestCooldown--;
@@ -673,6 +784,26 @@
 
   function renderCanvas() {
     if (!level || !player) return;
+    if (MINI_ENGINE && miniState) {
+      MINI_ENGINE.draw(ctx, W, H, miniState, student ? student.avatar : '🦊', isSolved(currentLevel));
+      for (const pt of particles) {
+        ctx.fillStyle = pt.color;
+        ctx.globalAlpha = Math.max(0, pt.life / 40);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      for (const ft of floatTexts) {
+        ctx.font = 'bold 14px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ft.color;
+        ctx.globalAlpha = Math.max(0, ft.life / 45);
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
     const wTheme = level.world;
 
     // Sky gradient
@@ -864,7 +995,7 @@
     const q = getQuestion(currentLevel);
     if (!q) return;
     modalOpen = true;
-    keys.left = keys.right = keys.jump = false;
+    keys.left = keys.right = keys.up = keys.down = keys.jump = keys.action = false;
 
     qBadge.textContent = `第 ${q.id} 題 / 30`;
     qTopic.textContent = q.topic;

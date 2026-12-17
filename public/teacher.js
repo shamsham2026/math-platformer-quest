@@ -1,7 +1,33 @@
 (function () {
   'use strict';
 
-  const { QUESTIONS, getQuestion } = window.MATH_QUESTIONS;
+  const urlParams = new URLSearchParams(location.search);
+  const PAPER = Math.max(1, Math.min(6, Number(urlParams.get('paper')) || 1));
+  const PAPER_META = window.MATH_QUESTIONS.getPaper(PAPER);
+  function getQuestion(id) {
+    return window.MATH_QUESTIONS.getQuestion(id, PAPER);
+  }
+
+  const teacherPaperTitle = document.getElementById('teacherPaperTitle');
+  const paperSwitcher = document.getElementById('paperSwitcher');
+  const openStudentLink = document.getElementById('openStudentLink');
+  if (teacherPaperTitle) {
+    teacherPaperTitle.textContent = `教師即時監察室 · ${PAPER_META.gameIcon} ${PAPER_META.titleZh} (${PAPER_META.gameZh})`;
+  }
+  if (paperSwitcher) {
+    paperSwitcher.value = String(PAPER);
+    paperSwitcher.addEventListener('change', () => {
+      const nextP = paperSwitcher.value;
+      const u = new URL(location.href);
+      u.searchParams.set('paper', nextP);
+      location.href = u.toString();
+    });
+  }
+  if (openStudentLink) {
+    const baseHref = openStudentLink.getAttribute('href') || '/student';
+    const sep = baseHref.includes('?') ? '&' : '?';
+    openStudentLink.setAttribute('href', `${baseHref}${sep}paper=${PAPER}`);
+  }
 
   let studentsMap = new Map();
   let teacherConfig = { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null };
@@ -389,7 +415,7 @@
     const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'math-quest-report.csv';
+    a.download = `math-quest-paper-${PAPER}-report.csv`;
     a.click();
   });
 
@@ -434,17 +460,20 @@
 
   function studentEntryUrl() {
     const p = location.pathname;
-    if (p.endsWith('/teacher.html')) return location.href.replace(/\/teacher\.html.*$/, '/student.html');
-    return location.origin + '/student';
+    const roomParam = urlParams.get('room') ? `&room=${encodeURIComponent(urlParams.get('room'))}` : '';
+    const qs = `?paper=${PAPER}${roomParam}`;
+    if (p.endsWith('/teacher.html')) return location.origin + p.replace(/\/teacher\.html$/, '/student.html') + qs;
+    return location.origin + '/student' + qs;
   }
 
   function openQrModal() {
     const presets = [];
     const curStudent = studentEntryUrl();
+    const roomParam = urlParams.get('room') ? `&room=${encodeURIComponent(urlParams.get('room'))}` : '';
     presets.push({ label: '目前連線網址', url: curStudent });
     if (serverInfoCache && Array.isArray(serverInfoCache.ips)) {
       serverInfoCache.ips.forEach(ip => {
-        const u = `http://${ip}:${serverInfoCache.port}/student`;
+        const u = `http://${ip}:${serverInfoCache.port}/student?paper=${PAPER}${roomParam}`;
         if (u !== curStudent) presets.push({ label: `區網 ${ip}`, url: u });
       });
     }
@@ -497,7 +526,7 @@
           serverInfoCache = data.serverInfo;
           const ips = data.serverInfo.ips || [];
           const port = data.serverInfo.port;
-          const lanLinks = ips.map(ip => `http://${ip}:${port}/student`).join(' ｜ ');
+          const lanLinks = ips.map(ip => `http://${ip}:${port}/student?paper=${PAPER}`).join(' ｜ ');
           joinUrlBanner.textContent = lanLinks
             ? `學生連線網址：${lanLinks} （本機：${studentEntryUrl()}）`
             : `學生連線網址：${studentEntryUrl()}`;

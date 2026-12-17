@@ -345,9 +345,9 @@
   <div id="joinScreen" class="join-wrap">
     <div class="card join-card">
       <div style="text-align: center; margin-bottom: 18px;">
-        <div class="badge badge-blue">小六數學 Mock Paper 1 · 第 1–30 題</div>
+        <div id="joinPaperBadge" class="badge badge-blue">小六數學 模擬試卷 1 · 冒險跳躍大挑戰</div>
         <h1 style="margin: 8px 0 4px; font-size: 24px;">🎮 準備好冒險未？</h1>
-        <p style="margin: 0; color: var(--muted); font-size: 14px;">輸入你的名字並選擇冒險角色！</p>
+        <p id="joinGameSubtitle" style="margin: 0; color: var(--muted); font-size: 14px;">Mock Paper 1（第 1–30 題）· 輸入你的名字並選擇冒險角色！</p>
       </div>
 
       <label style="font-weight: 700; font-size: 14px; display: block; margin-bottom: 6px;">學生姓名 *</label>
@@ -411,9 +411,11 @@
       <div class="touch-pads">
         <div class="pad-group">
           <button class="touch-btn" id="btnLeft">◀</button>
+          <button class="touch-btn hidden" id="btnUp">▲</button>
+          <button class="touch-btn hidden" id="btnDown">▼</button>
           <button class="touch-btn" id="btnRight">▶</button>
         </div>
-        <div style="text-align: center; font-size: 12px; color: #94a3b8;">
+        <div id="controlsTip" style="text-align: center; font-size: 12px; color: #94a3b8;">
           鍵盤：<b>← →</b> 或 <b>A D</b> 移動 · <b>空白鍵 / ↑</b> 跳躍（可二段跳！）· 撞擊 <b>📦 數學寶箱</b> 填寫答案開門過關！
         </div>
         <div class="pad-group">
@@ -503,6 +505,7 @@
 
   <script src="/questions.js"></script>
   <script src="/diagrams.js"></script>
+  <script src="/mini-games.js"></script>
   <script src="/sync.js"></script>
   <script src="/game.js"></script>
 </body>

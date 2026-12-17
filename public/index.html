@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>小六數學大冒險 · HKAT Mock Paper 1 (Q1-Q30)</title>
+  <title>小六數學六大冒險遊戲 · HKAT Mock Papers 1–6 (Q1–Q30)</title>
   <link rel="stylesheet" href="/styles.css" />
   <style>
     body {
@@ -15,31 +15,59 @@
       padding: 24px;
     }
     .portal {
-      max-width: 880px;
+      max-width: 1120px;
       width: 100%;
     }
-    .role-grid {
+    .paper-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 20px;
-      margin-top: 24px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 22px;
+      text-align: left;
     }
-    @media (max-width: 680px) {
-      .role-grid { grid-template-columns: 1fr; }
+    @media (max-width: 960px) {
+      .paper-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    .role-card {
-      padding: 28px;
-      text-align: center;
+    @media (max-width: 620px) {
+      .paper-grid { grid-template-columns: 1fr; }
+    }
+    .paper-card {
+      padding: 18px;
+      border-radius: 18px;
+      border: 2px solid #e2e8f0;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
-    .role-card:hover {
-      transform: translateY(-4px);
-      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.1);
+    .paper-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09);
+      border-color: #818cf8;
     }
-    .role-icon {
-      font-size: 56px;
-      margin-bottom: 10px;
-      display: block;
+    .paper-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .paper-icon {
+      font-size: 38px;
+      line-height: 1;
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      background: #f1f5f9;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .paper-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
     }
     .lan-box {
       margin-top: 22px;
@@ -55,36 +83,14 @@
 </head>
 <body>
   <div class="portal">
-    <div class="card" style="padding: 32px; text-align: center;">
-      <div class="badge badge-blue" style="margin-bottom: 12px;">香港學科測驗中一入學前數學科 · 小學六年級 Mock Paper 1</div>
-      <h1 style="margin: 0 0 8px; font-size: 30px;">🎮 小六數學平台大冒險（第 1–30 題）</h1>
-      <p style="margin: 0; color: var(--muted); font-size: 15px;">
-        <strong>計算題採無選項空格填寫，非計算／概念題保留 4 個選項</strong>，支援師生同步共學與即時作答監察！
+    <div class="card" style="padding: 28px; text-align: center;">
+      <div class="badge badge-blue" style="margin-bottom: 10px;">香港學科測驗 Pre-S1 數學科 · 小學六年級 Mock Papers 1–6</div>
+      <h1 style="margin: 0 0 8px; font-size: 28px;">🎮 小六數學 6 合 1 互動闖關大冒險</h1>
+      <p style="margin: 0; color: var(--muted); font-size: 14px;">
+        <strong>6 份試卷 × 6 種不同小遊戲（各 1–30 題）</strong>｜計算題無選項空格填答，非計算題保留 4 個選項，支援教師即時監察與 QR Code 進房！
       </p>
 
-      <div class="role-grid">
-        <div class="card role-card" style="border: 2px solid #86efac; background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);">
-          <span class="role-icon">🦊</span>
-          <h2 style="margin: 0 0 8px;">學生冒險入口</h2>
-          <p style="margin: 0 0 18px; color: var(--muted); font-size: 14px;">
-            跳躍過關、收集金幣、開啟數學寶箱填寫答案，挑戰五大世界 30 個關卡！
-          </p>
-          <a href="/student" class="btn btn-green" style="width: 100%; font-size: 17px; padding: 14px;">
-            開始冒險闖關 →
-          </a>
-        </div>
-
-        <div class="card role-card" style="border: 2px solid #a5b4fc; background: linear-gradient(180deg, #ffffff 0%, #eef2ff 100%);">
-          <span class="role-icon">👩‍🏫</span>
-          <h2 style="margin: 0 0 8px;">教師即時監察室</h2>
-          <p style="margin: 0 0 18px; color: var(--muted); font-size: 14px;">
-            即時查看每位學生目前關卡、作答狀態、錯誤輸入紀錄、同步控題與投影講解。
-          </p>
-          <a href="/teacher" class="btn btn-primary" style="width: 100%; font-size: 17px; padding: 14px;">
-            進入教師控制台 →
-          </a>
-        </div>
-      </div>
+      <div id="paperGrid" class="paper-grid"></div>
 
       <div class="lan-box" id="lanBox">
         正在偵測區網連線網址…
@@ -92,7 +98,34 @@
     </div>
   </div>
 
+  <script src="/questions.js"></script>
   <script>
+    (function () {
+      const grid = document.getElementById('paperGrid');
+      const papers = window.MATH_QUESTIONS ? window.MATH_QUESTIONS.PAPERS : {};
+      const list = Object.values(papers);
+      const colors = ['#dcfce7', '#e0f2fe', '#fee2e2', '#f3e8ff', '#cffafe', '#fef3c7'];
+      grid.innerHTML = list.map((p, idx) => `
+        <div class="paper-card">
+          <div>
+            <div class="paper-head">
+              <span class="paper-icon" style="background:${colors[idx % colors.length]};">${p.gameIcon}</span>
+              <div>
+                <div style="font-size:12px;font-weight:800;color:#4f46e5;">${p.titleZh} · ${p.titleEn}</div>
+                <div style="font-size:17px;font-weight:800;color:#0f172a;">${p.gameZh}</div>
+                <div style="font-size:12px;color:#64748b;">${p.gameEn} · Q1–Q30</div>
+              </div>
+            </div>
+            <p style="margin:10px 0 0;font-size:12px;color:#475569;line-height:1.45;">${p.controlsZh}</p>
+          </div>
+          <div class="paper-actions">
+            <a href="/student?paper=${p.id}" class="btn btn-green btn-sm" style="text-align:center;">🦊 學生加入</a>
+            <a href="/teacher?paper=${p.id}" class="btn btn-primary btn-sm" style="text-align:center;">👩‍🏫 教師室</a>
+          </div>
+        </div>
+      `).join('');
+    })();
+
     fetch('/api/info')
       .then(r => {
         if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) throw new Error('cloud');
@@ -100,16 +133,16 @@
       })
       .then(info => {
         const box = document.getElementById('lanBox');
-        const urls = (info.ips || []).map(ip => `<code>http://${ip}:${info.port}/student</code>`);
+        const urls = (info.ips || []).map(ip => `<code>http://${ip}:${info.port}/</code>`);
         if (urls.length) {
-          box.innerHTML = `📡 <strong>同區網平板 / 電腦學生連線網址：</strong> ${urls.join(' &nbsp;|&nbsp; ')}<br><span style="font-size:12px;color:#64748b;">（教師與學生亦可在同一部電腦開不同分頁一起遊玩）</span>`;
+          box.innerHTML = `📡 <strong>同區網平板 / 電腦連線網址：</strong> ${urls.join(' &nbsp;|&nbsp; ')}<br><span style="font-size:12px;color:#64748b;">（教師開啟「教師室」後按右上角 📱 即可顯示對應試卷的學生 QR Code）</span>`;
         } else {
-          box.innerHTML = `💻 學生網址：<code>${location.origin}/student</code> &nbsp;|&nbsp; 教師網址：<code>${location.origin}/teacher</code>`;
+          box.innerHTML = `💻 本機入口：<code>${location.origin}/</code>`;
         }
       })
       .catch(() => {
         const box = document.getElementById('lanBox');
-        box.innerHTML = `☁️ <strong>雲端即時連線模式：</strong> 學生網址 <code>${location.origin}/student</code> &nbsp;|&nbsp; 教師控制台 <code>${location.origin}/teacher</code>`;
+        box.innerHTML = `☁️ <strong>雲端即時連線模式：</strong> 點選上方任一試卷的「👩‍🏫 教師室」，即可用 📱 QR Code 邀請全班同學一起遊玩！`;
       });
   </script>
 </body>

@@ -25,26 +25,57 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-// In-memory state
-let state = {
-  students: {},
-  teacherConfig: {
-    mode: 'free', // 'free' | 'paced'
-    pacedQ: 1,
-    paused: false,
-    hintBroadcast: null
-  },
-  activityLog: []
-};
+function createEmptyPaperState() {
+  return {
+    students: {},
+    teacherConfig: {
+      mode: 'free', // 'free' | 'paced'
+      pacedQ: 1,
+      paused: false,
+      hintBroadcast: null
+    },
+    activityLog: []
+  };
+}
+
+function normPaper(p) {
+  const n = Number(p) || 1;
+  return Math.max(1, Math.min(6, Math.floor(n)));
+}
+
+// In-memory state keyed by paperId (1..6)
+let papersState = {};
+for (let p = 1; p <= 6; p++) papersState[p] = createEmptyPaperState();
+
+function getPaperState(p) {
+  const id = normPaper(p);
+  if (!papersState[id]) papersState[id] = createEmptyPaperState();
+  return papersState[id];
+}
 
 function loadSession() {
   try {
     if (fs.existsSync(SAVE_FILE)) {
       const raw = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'));
       if (raw && typeof raw === 'object') {
-        state.students = raw.students || {};
-        state.teacherConfig = Object.assign(state.teacherConfig, raw.teacherConfig || {});
-        state.activityLog = Array.isArray(raw.activityLog) ? raw.activityLog : [];
+        if (raw.papers) {
+          for (const k of Object.keys(raw.papers)) {
+            const id = normPaper(k);
+            const ps = raw.papers[k] || {};
+            papersState[id] = {
+              students: ps.students || {},
+              teacherConfig: Object.assign(createEmptyPaperState().teacherConfig, ps.teacherConfig || {}),
+              activityLog: Array.isArray(ps.activityLog) ? ps.activityLog : []
+            };
+          }
+        } else {
+          // Legacy single-paper migration into Paper 1
+          papersState[1] = {
+            students: raw.students || {},
+            teacherConfig: Object.assign(createEmptyPaperState().teacherConfig, raw.teacherConfig || {}),
+            activityLog: Array.isArray(raw.activityLog) ? raw.activityLog : []
+          };
+        }
       }
     }
   } catch (err) {
@@ -58,7 +89,7 @@ function scheduleSave() {
   saveTimer = setTimeout(() => {
     saveTimer = null;
     try {
-      fs.writeFileSync(SAVE_FILE, JSON.stringify(state, null, 2), 'utf8');
+      fs.writeFileSync(SAVE_FILE, JSON.stringify({ papers: papersState }, null, 2), 'utf8');
     } catch (err) {
       console.warn('Failed to save session:', err.message);
     }
@@ -67,9 +98,21 @@ function scheduleSave() {
 
 loadSession();
 
-// SSE clients
-const teacherClients = new Set();
-const studentClients = new Map(); // studentId -> Set(res)
+// SSE clients per paperId
+const teacherClientsByPaper = new Map(); // paperId -> Set(res)
+const studentClientsByPaper = new Map(); // paperId -> Map(studentId -> Set(res))
+
+function getTeacherClients(p) {
+  const id = normPaper(p);
+  if (!teacherClientsByPaper.has(id)) teacherClientsByPaper.set(id, new Set());
+  return teacherClientsByPaper.get(id);
+}
+
+function getStudentClients(p) {
+  const id = normPaper(p);
+  if (!studentClientsByPaper.has(id)) studentClientsByPaper.set(id, new Map());
+  return studentClientsByPaper.get(id);
+}
 
 function sendSSE(res, event, data) {
   try {
@@ -77,29 +120,30 @@ function sendSSE(res, event, data) {
   } catch (_) {}
 }
 
-function broadcastTeacher(event, data) {
-  for (const res of teacherClients) {
+function broadcastTeacher(paperId, event, data) {
+  for (const res of getTeacherClients(paperId)) {
     sendSSE(res, event, data);
   }
 }
 
-function broadcastAllStudents(event, data) {
-  for (const set of studentClients.values()) {
+function broadcastAllStudents(paperId, event, data) {
+  for (const set of getStudentClients(paperId).values()) {
     for (const res of set) {
       sendSSE(res, event, data);
     }
   }
 }
 
-function addActivity(entry) {
+function addActivity(paperId, entry) {
+  const st = getPaperState(paperId);
   const item = {
     id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
     at: Date.now(),
     ...entry
   };
-  state.activityLog.unshift(item);
-  if (state.activityLog.length > 100) state.activityLog.length = 100;
-  broadcastTeacher('activity', item);
+  st.activityLog.unshift(item);
+  if (st.activityLog.length > 100) st.activityLog.length = 100;
+  broadcastTeacher(paperId, 'activity', item);
 }
 
 function getLanIPs() {
@@ -161,14 +205,18 @@ function serveFile(res, filePath) {
   });
 }
 
-function getTeacherSnapshot() {
+function getTeacherSnapshot(paperId) {
+  const p = normPaper(paperId);
+  const st = getPaperState(p);
   return {
-    students: Object.values(state.students),
-    teacherConfig: state.teacherConfig,
-    activityLog: state.activityLog,
+    paper: p,
+    students: Object.values(st.students),
+    teacherConfig: st.teacherConfig,
+    activityLog: st.activityLog,
     serverInfo: {
       port: PORT,
-      ips: getLanIPs()
+      ips: getLanIPs(),
+      paper: p
     }
   };
 }
@@ -182,6 +230,7 @@ function csvEscape(v) {
 const server = http.createServer(async (req, res) => {
   const parsed = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = parsed.pathname;
+  const queryPaper = normPaper(parsed.searchParams.get('paper'));
 
   // Routes for HTML pages
   if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
@@ -196,34 +245,37 @@ const server = http.createServer(async (req, res) => {
 
   // API endpoints
   if (req.method === 'GET' && pathname === '/api/info') {
-    return json(res, 200, { port: PORT, ips: getLanIPs(), totalQuestions: QUESTIONS.length });
+    return json(res, 200, { port: PORT, ips: getLanIPs(), totalQuestions: QUESTIONS.length, paper: queryPaper });
   }
 
   if (req.method === 'GET' && pathname === '/api/teacher/state') {
-    return json(res, 200, getTeacherSnapshot());
+    return json(res, 200, getTeacherSnapshot(queryPaper));
   }
 
   if (req.method === 'GET' && pathname === '/api/teacher/stream') {
+    const tClients = getTeacherClients(queryPaper);
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive'
     });
     res.write(': connected\n\n');
-    teacherClients.add(res);
-    sendSSE(res, 'snapshot', getTeacherSnapshot());
+    tClients.add(res);
+    sendSSE(res, 'snapshot', getTeacherSnapshot(queryPaper));
     const ka = setInterval(() => {
       try { res.write(': ping\n\n'); } catch (_) {}
     }, 20000);
     req.on('close', () => {
       clearInterval(ka);
-      teacherClients.delete(res);
+      tClients.delete(res);
     });
     return;
   }
 
   if (req.method === 'GET' && pathname === '/api/student/stream') {
     const id = parsed.searchParams.get('id') || '';
+    const sClients = getStudentClients(queryPaper);
+    const st = getPaperState(queryPaper);
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -231,18 +283,18 @@ const server = http.createServer(async (req, res) => {
     });
     res.write(': connected\n\n');
     if (id) {
-      if (!studentClients.has(id)) studentClients.set(id, new Set());
-      studentClients.get(id).add(res);
+      if (!sClients.has(id)) sClients.set(id, new Set());
+      sClients.get(id).add(res);
     }
-    sendSSE(res, 'config', state.teacherConfig);
+    sendSSE(res, 'config', st.teacherConfig);
     const ka = setInterval(() => {
       try { res.write(': ping\n\n'); } catch (_) {}
     }, 20000);
     req.on('close', () => {
       clearInterval(ka);
-      if (id && studentClients.has(id)) {
-        studentClients.get(id).delete(res);
-        if (studentClients.get(id).size === 0) studentClients.delete(id);
+      if (id && sClients.has(id)) {
+        sClients.get(id).delete(res);
+        if (sClients.get(id).size === 0) sClients.delete(id);
       }
     });
     return;
@@ -251,15 +303,17 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/student/join') {
     try {
       const body = await readBody(req);
+      const paperId = normPaper(body.paper || queryPaper);
+      const st = getPaperState(paperId);
       const name = String(body.name || '').trim().slice(0, 24);
       const seatNo = String(body.seatNo || '').trim().slice(0, 10);
       const avatar = String(body.avatar || '🦊').slice(0, 8);
       if (!name) return json(res, 400, { error: '請輸入姓名' });
 
       // Reuse existing student if same id provided or matching name+seatNo
-      let student = body.id && state.students[body.id] ? state.students[body.id] : null;
+      let student = body.id && st.students[body.id] ? st.students[body.id] : null;
       if (!student) {
-        const existing = Object.values(state.students).find(
+        const existing = Object.values(st.students).find(
           s => s.name === name && (s.seatNo || '') === seatNo
         );
         if (existing) student = existing;
@@ -280,17 +334,17 @@ const server = http.createServer(async (req, res) => {
           score: 0,
           answers: {}
         };
-        state.students[id] = student;
-        addActivity({ type: 'join', studentId: id, studentName: name, avatar, detail: '加入了數學冒險！' });
+        st.students[id] = student;
+        addActivity(paperId, { type: 'join', studentId: id, studentName: name, avatar, detail: '加入了數學冒險！' });
       } else {
         student.avatar = avatar || student.avatar;
         student.lastActiveAt = Date.now();
-        addActivity({ type: 'join', studentId: student.id, studentName: student.name, avatar: student.avatar, detail: '重新連線繼續闖關' });
+        addActivity(paperId, { type: 'join', studentId: student.id, studentName: student.name, avatar: student.avatar, detail: '重新連線繼續闖關' });
       }
 
       scheduleSave();
-      broadcastTeacher('student_update', student);
-      return json(res, 200, { student, teacherConfig: state.teacherConfig });
+      broadcastTeacher(paperId, 'student_update', student);
+      return json(res, 200, { student, teacherConfig: st.teacherConfig });
     } catch (e) {
       return json(res, 400, { error: e.message });
     }
@@ -299,7 +353,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/student/state') {
     try {
       const body = await readBody(req);
-      const student = state.students[body.id];
+      const paperId = normPaper(body.paper || queryPaper);
+      const st = getPaperState(paperId);
+      const student = st.students[body.id];
       if (!student) return json(res, 404, { error: 'Student not found' });
 
       const prevQ = student.currentQ;
@@ -316,7 +372,7 @@ const server = http.createServer(async (req, res) => {
       student.lastActiveAt = Date.now();
 
       if (body.status === 'answering' && (prevStatus !== 'answering' || prevQ !== student.currentQ)) {
-        addActivity({
+        addActivity(paperId, {
           type: 'open',
           studentId: student.id,
           studentName: student.name,
@@ -327,8 +383,8 @@ const server = http.createServer(async (req, res) => {
       }
 
       scheduleSave();
-      broadcastTeacher('student_update', student);
-      return json(res, 200, { ok: true, teacherConfig: state.teacherConfig });
+      broadcastTeacher(paperId, 'student_update', student);
+      return json(res, 200, { ok: true, teacherConfig: st.teacherConfig });
     } catch (e) {
       return json(res, 400, { error: e.message });
     }
@@ -337,18 +393,20 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/student/answer') {
     try {
       const body = await readBody(req);
-      const student = state.students[body.id];
+      const paperId = normPaper(body.paper || queryPaper);
+      const st = getPaperState(paperId);
+      const student = st.students[body.id];
       if (!student) return json(res, 404, { error: 'Student not found' });
 
       const qId = Number(body.qId);
-      const q = getQuestion(qId);
+      const q = getQuestion(qId, paperId);
       if (!q) return json(res, 400, { error: 'Invalid question ID' });
 
       const rawAnswer = String(body.answer || '').trim();
       if (!rawAnswer) return json(res, 400, { error: '請先填寫答案喔！' });
 
-      if (state.teacherConfig.mode === 'paced' && qId > state.teacherConfig.pacedQ) {
-        return json(res, 403, { error: `老師目前同步鎖定在第 ${state.teacherConfig.pacedQ} 題，請等老師解鎖下一題！` });
+      if (st.teacherConfig.mode === 'paced' && qId > st.teacherConfig.pacedQ) {
+        return json(res, 403, { error: `老師目前同步鎖定在第 ${st.teacherConfig.pacedQ} 題，請等老師解鎖下一題！` });
       }
 
       const result = q.validate(rawAnswer);
@@ -381,7 +439,7 @@ const server = http.createServer(async (req, res) => {
         }
         const solvedCount = Object.values(student.answers).filter(a => a.solved).length;
         student.status = solvedCount >= 30 ? 'completed' : 'platforming';
-        addActivity({
+        addActivity(paperId, {
           type: 'correct',
           studentId: student.id,
           studentName: student.name,
@@ -391,7 +449,7 @@ const server = http.createServer(async (req, res) => {
         });
       } else {
         student.status = 'answering';
-        addActivity({
+        addActivity(paperId, {
           type: 'wrong',
           studentId: student.id,
           studentName: student.name,
@@ -402,7 +460,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       scheduleSave();
-      broadcastTeacher('student_update', student);
+      broadcastTeacher(paperId, 'student_update', student);
 
       return json(res, 200, {
         correct: result.correct,
@@ -418,49 +476,52 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/teacher/control') {
     try {
       const body = await readBody(req);
+      const paperId = normPaper(body.paper || queryPaper);
+      const st = getPaperState(paperId);
       if (body.action === 'set_mode') {
-        state.teacherConfig.mode = body.mode === 'paced' ? 'paced' : 'free';
+        st.teacherConfig.mode = body.mode === 'paced' ? 'paced' : 'free';
         if (typeof body.pacedQ === 'number') {
-          state.teacherConfig.pacedQ = Math.max(1, Math.min(30, body.pacedQ));
+          st.teacherConfig.pacedQ = Math.max(1, Math.min(30, body.pacedQ));
         }
       } else if (body.action === 'set_paced_q') {
-        state.teacherConfig.pacedQ = Math.max(1, Math.min(30, Number(body.pacedQ) || 1));
+        st.teacherConfig.pacedQ = Math.max(1, Math.min(30, Number(body.pacedQ) || 1));
       } else if (body.action === 'toggle_pause') {
-        state.teacherConfig.paused = Boolean(body.paused);
+        st.teacherConfig.paused = Boolean(body.paused);
       } else if (body.action === 'broadcast_hint') {
         const qId = Number(body.qId);
-        const q = getQuestion(qId);
-        state.teacherConfig.hintBroadcast = q
+        const q = getQuestion(qId, paperId);
+        st.teacherConfig.hintBroadcast = q
           ? { qId, text: body.text || q.hint, at: Date.now() }
           : null;
       } else if (body.action === 'clear_hint') {
-        state.teacherConfig.hintBroadcast = null;
+        st.teacherConfig.hintBroadcast = null;
       } else if (body.action === 'reset_session') {
-        state.students = {};
-        state.activityLog = [];
-        state.teacherConfig = { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null };
-        broadcastTeacher('snapshot', getTeacherSnapshot());
+        st.students = {};
+        st.activityLog = [];
+        st.teacherConfig = { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null };
+        broadcastTeacher(paperId, 'snapshot', getTeacherSnapshot(paperId));
       } else if (body.action === 'remove_student' && body.studentId) {
-        delete state.students[body.studentId];
-        broadcastTeacher('snapshot', getTeacherSnapshot());
+        delete st.students[body.studentId];
+        broadcastTeacher(paperId, 'snapshot', getTeacherSnapshot(paperId));
       }
 
       scheduleSave();
-      broadcastTeacher('config', state.teacherConfig);
-      broadcastAllStudents('config', state.teacherConfig);
-      return json(res, 200, { ok: true, teacherConfig: state.teacherConfig });
+      broadcastTeacher(paperId, 'config', st.teacherConfig);
+      broadcastAllStudents(paperId, 'config', st.teacherConfig);
+      return json(res, 200, { ok: true, teacherConfig: st.teacherConfig });
     } catch (e) {
       return json(res, 400, { error: e.message });
     }
   }
 
   if (req.method === 'GET' && pathname === '/api/teacher/export') {
+    const st = getPaperState(queryPaper);
     const headers = ['學號', '姓名', '頭像', '目前關卡', '完成題數', '一次答對題數', '積分'];
     for (let i = 1; i <= 30; i++) {
       headers.push(`Q${i}狀態`, `Q${i}嘗試次數`, `Q${i}作答紀錄`);
     }
     const rows = [headers.map(csvEscape).join(',')];
-    for (const s of Object.values(state.students)) {
+    for (const s of Object.values(st.students)) {
       const ansList = Object.values(s.answers || {});
       const solvedCount = ansList.filter(a => a.solved).length;
       const firstTryCount = ansList.filter(a => a.firstTry).length;
@@ -470,9 +531,9 @@ const server = http.createServer(async (req, res) => {
         if (!a) {
           row.push('未作答', 0, '');
         } else {
-          const st = a.solved ? (a.firstTry ? '一次答對' : '已答對') : '嘗試中未對';
+          const stLabel = a.solved ? (a.firstTry ? '一次答對' : '已答對') : '嘗試中未對';
           const hist = (a.history || []).map(h => `${h.value}(${h.correct ? '✓' : '✗'})`).join(' | ');
-          row.push(st, a.attempts, hist);
+          row.push(stLabel, a.attempts, hist);
         }
       }
       rows.push(row.map(csvEscape).join(','));
@@ -480,7 +541,7 @@ const server = http.createServer(async (req, res) => {
     const csv = '\uFEFF' + rows.join('\r\n');
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="math-quest-report.csv"'
+      'Content-Disposition': `attachment; filename="math-quest-paper-${queryPaper}-report.csv"`
     });
     return res.end(csv);
   }
