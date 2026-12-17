@@ -545,21 +545,6 @@
     a.click();
   });
 
-  if (assignedPaperSelect) {
-    assignedPaperSelect.addEventListener('change', () => {
-      const v = assignedPaperSelect.value;
-      sendControl({ action: 'set_assigned_paper', assignedPaper: v ? Number(v) : null });
-      if (v) {
-        viewMode = 'paper';
-        activePaper = Number(v);
-        populateSelects();
-        buildHeader();
-        renderPaperTabs();
-        renderDashboard();
-      }
-    });
-  }
-
   modeFreeBtn.addEventListener('click', () => sendControl({ action: 'set_mode', mode: 'free' }));
   modePacedBtn.addEventListener('click', () => sendControl({ action: 'set_mode', mode: 'paced', pacedQ: Number(pacedSelect.value) || 1 }));
   pacedSelect.addEventListener('change', () => sendControl({ action: 'set_paced_q', pacedQ: Number(pacedSelect.value) }));

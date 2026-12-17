@@ -512,6 +512,13 @@
     return Boolean(pr && pr.answers && pr.answers[qId] && pr.answers[qId].solved);
   }
 
+  function highestUnlockedQuestion() {
+    for (let i = 1; i <= 30; i++) {
+      if (!isSolved(i)) return i;
+    }
+    return 30;
+  }
+
   let miniState = null;
 
   function loadLevel(qId) {
@@ -798,7 +805,9 @@
       advanceNextLevel();
     } else if (hitFlag && !isSolved(currentLevel) && chestCooldown === 0) {
       chestCooldown = 45;
-      addFloatText(fl.x - 20, fl.y - 12, '請先打開📦寶箱答題！', '#fbbf24');
+      player.x = Math.min(player.x, fl.x - player.w - 4);
+      addFloatText(fl.x - 20, fl.y - 12, '🔒 答對第 ' + currentLevel + ' 題先可以前行！', '#fb7185');
+      openQuestionModal();
     }
 
     // Particles & floating texts
@@ -817,6 +826,12 @@
   }
 
   function advanceNextLevel() {
+    if (!isSolved(currentLevel)) {
+      playSound('wrong');
+      addFloatText(player ? player.x : 480, player ? player.y - 20 : 200, `🔒 請先答對第 ${currentLevel} 題先可以向前行！`, '#fb7185');
+      openQuestionModal();
+      return;
+    }
     if (currentLevel >= 30) {
       playSound('win');
       alert('🎉 恭喜你完成全部 30 關小六數學大冒險！太厲害了！');
@@ -977,11 +992,15 @@
     ctx.fillStyle = wTheme.dark ? '#fde68a' : '#0f172a';
     ctx.fillText(solved ? '已開啟！' : `第${currentLevel}題寶箱`, ch.x + ch.w / 2, ch.y - 8);
 
-    // Goal Flag
+    // Goal Flag / Gate (Locked until Qn is solved)
     const fl = level.flag;
+    if (!solved) {
+      ctx.fillStyle = 'rgba(225, 29, 72, 0.22)';
+      ctx.fillRect(fl.x - 6, fl.y - 18, 8, fl.h + 18);
+    }
     ctx.fillStyle = '#e2e8f0';
     ctx.fillRect(fl.x + 4, fl.y, 5, fl.h);
-    ctx.fillStyle = solved ? '#22c55e' : '#94a3b8';
+    ctx.fillStyle = solved ? '#22c55e' : '#ef4444';
     ctx.beginPath();
     ctx.moveTo(fl.x + 9, fl.y + 4);
     ctx.lineTo(fl.x + 42, fl.y + 16);
@@ -989,8 +1008,21 @@
     ctx.closePath();
     ctx.fill();
     ctx.font = 'bold 11px system-ui';
-    ctx.fillStyle = wTheme.dark ? '#f8fafc' : '#0f172a';
-    ctx.fillText(solved ? '終點門 ▶' : '🔒 先答題', fl.x + 16, fl.y - 6);
+    ctx.fillStyle = solved ? (wTheme.dark ? '#4ade80' : '#15803d') : '#e11d48';
+    ctx.fillText(solved ? '終點門 ▶' : '🔒 答對先開閘', fl.x + 16, fl.y - 6);
+
+    // Top mission banner
+    ctx.fillStyle = 'rgba(15,23,42,0.72)';
+    ctx.beginPath();
+    ctx.roundRect(14, 14, solved ? 290 : 340, 30, 8);
+    ctx.fill();
+    ctx.font = 'bold 12px system-ui';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = solved ? '#4ade80' : '#fde047';
+    ctx.fillText(
+      solved ? `✅ 第 ${currentLevel} 題已答對！前往終點門 🚩 去下一題` : `🎯 第 ${currentLevel} 關：答對右方📦寶箱先可繼續前行！`,
+      24, 33
+    );
 
     // Player (avatar inside cheerful capsule)
     ctx.save();
@@ -1274,7 +1306,9 @@
         <div class="stage-grid-6">`;
       for (let qId = w.range[0]; qId <= w.range[1]; qId++) {
         const solved = isSolved(qId);
-        const locked = teacherConfig.mode === 'paced' && qId > teacherConfig.pacedQ;
+        const seqLocked = qId > highestUnlockedQuestion();
+        const pacedLocked = teacherConfig.mode === 'paced' && qId > teacherConfig.pacedQ;
+        const locked = seqLocked || pacedLocked;
         const isCurr = qId === currentLevel;
         const cls = locked ? 'locked' : solved ? 'solved' : isCurr ? 'current' : '';
         const icon = locked ? '🔒' : solved ? '✓' : isCurr ? '🚩' : '';

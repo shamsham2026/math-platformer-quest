@@ -52,9 +52,10 @@
   }
 
   async function ntfyPost(topic, obj) {
-    await fetch(`${NTFY_BASE}/${topic}`, {
-      method: 'POST',
-      body: JSON.stringify(obj)
+    const msg = encodeURIComponent(JSON.stringify(obj));
+    await fetch(`${NTFY_BASE}/${topic}/publish?message=${msg}`, {
+      mode: 'no-cors',
+      referrerPolicy: 'no-referrer'
     });
   }
 
@@ -148,7 +149,18 @@
       recomputeTotals(student);
       saveLocalStudent(student);
       const { cfg } = await fetchLatestConfig();
-      ntfyPost(DATA_TOPIC, { eventType: 'join', at: now, student }).catch(() => {});
+      const slimStudent = {
+        id: student.id,
+        name: student.name,
+        seatNo: student.seatNo,
+        avatar: student.avatar,
+        activePaper: student.activePaper,
+        currentQ: student.currentQ,
+        status: student.status,
+        joinedAt: student.joinedAt,
+        lastActiveAt: student.lastActiveAt
+      };
+      ntfyPost(DATA_TOPIC, { eventType: 'join', at: now, student: slimStudent }).catch(() => {});
       return { student, teacherConfig: cfg };
     },
 
@@ -185,20 +197,22 @@
       student.lastActiveAt = Date.now();
       saveLocalStudent(student);
 
-      ntfyPost(DATA_TOPIC, {
-        eventType: 'state',
-        at: student.lastActiveAt,
-        id: student.id,
-        name: student.name,
-        seatNo: student.seatNo,
-        avatar: student.avatar,
-        paper: pid,
-        currentQ: pr.currentQ,
-        status: pr.status,
-        paperCoins: pr.coins,
-        coins: student.coins,
-        openedChest: status === 'answering' && (prevStatus !== 'answering' || prevQ !== pr.currentQ)
-      }).catch(() => {});
+      if (prevStatus !== pr.status || prevQ !== pr.currentQ) {
+        ntfyPost(DATA_TOPIC, {
+          eventType: 'state',
+          at: student.lastActiveAt,
+          id: student.id,
+          name: student.name,
+          seatNo: student.seatNo,
+          avatar: student.avatar,
+          paper: pid,
+          currentQ: pr.currentQ,
+          status: pr.status,
+          paperCoins: pr.coins,
+          coins: student.coins,
+          openedChest: status === 'answering' && (prevStatus !== 'answering' || prevQ !== pr.currentQ)
+        }).catch(() => {});
+      }
     },
 
     async submitAnswer({ id, paper, qId, answer }) {

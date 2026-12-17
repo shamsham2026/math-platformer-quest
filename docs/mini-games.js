@@ -9,6 +9,19 @@
     };
   }
 
+  function drawMissionBanner(ctx, qId, solved, unsolvedMsg, solvedMsg) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15,23,42,0.78)';
+    ctx.beginPath();
+    ctx.roundRect(14, 14, 370, 30, 8);
+    ctx.fill();
+    ctx.font = 'bold 12px system-ui';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = solved ? '#4ade80' : '#fde047';
+    ctx.fillText(solved ? solvedMsg : unsolvedMsg, 24, 33);
+    ctx.restore();
+  }
+
   function drawSkyBg(ctx, W, H, wTheme, tick, qId) {
     const grad = ctx.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, wTheme.bgTop);
@@ -241,6 +254,11 @@
         ctx.stroke();
         drawAvatarBadge(ctx, s.x - 2, s.y, 14, avatar, '#0284c7');
       }
+      drawMissionBanner(
+        ctx, st.qId, solved,
+        `🎯 第 ${st.qId} 關：飛入右側 Q${st.qId} 能量核答對題目先可傳送！`,
+        `✅ 第 ${st.qId} 題已過關！飛入綠色傳送門去下一題！`
+      );
     }
   };
 
@@ -401,14 +419,11 @@
 
       // Progress bar HUD on canvas top
       const pct = Math.round((st.progress / st.trackLen) * 100);
-      ctx.fillStyle = 'rgba(15,23,42,0.75)';
-      ctx.beginPath();
-      ctx.roundRect(20, 16, 190, 32, 10);
-      ctx.fill();
-      ctx.fillStyle = '#facc15';
-      ctx.font = 'bold 13px system-ui';
-      ctx.textAlign = 'left';
-      ctx.fillText(`🏎️ 賽道進度：${pct}%`, 32, 37);
+      drawMissionBanner(
+        ctx, st.qId, solved,
+        `🏎️ 賽道 ${pct}%｜🎯 衝過第 ${st.qId} 題檢查站並答對先可進下一關！`,
+        `✅ 第 ${st.qId} 題過關！加速衝過終點線去第 ${st.qId + 1} 題！`
+      );
     }
   };
 
@@ -558,6 +573,11 @@
 
       // Player
       drawAvatarBadge(ctx, st.player.x, st.player.y, 17, avatar, '#fbbf24');
+      drawMissionBanner(
+        ctx, st.qId, solved,
+        `🏰 第 ${st.qId} 關：穿過迷宮開啟🧰寶箱答對先可通往下一關！`,
+        `✅ 第 ${st.qId} 題已答對！前往🚪出口找下一題！`
+      );
     }
   };
 
@@ -678,6 +698,11 @@
         ctx.stroke();
         drawAvatarBadge(ctx, s.x, s.y, 14, avatar, '#0284c7');
       }
+      drawMissionBanner(
+        ctx, st.qId, solved,
+        `🐠 第 ${st.qId} 關：潛入右下方🧰寶箱答對題目先可前進！`,
+        `✅ 第 ${st.qId} 題已答對！進入🔱珊瑚門去下一題！`
+      );
     }
   };
 
@@ -812,14 +837,11 @@
       ctx.restore();
 
       const alt = Math.max(0, Math.round((1 - st.player.y / (st.towerH - 90)) * 100));
-      ctx.fillStyle = 'rgba(15,23,42,0.72)';
-      ctx.beginPath();
-      ctx.roundRect(18, 16, 170, 32, 10);
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 13px system-ui';
-      ctx.textAlign = 'left';
-      ctx.fillText(`🗼 攀登高度：${Math.min(100, alt)}%`, 30, 37);
+      drawMissionBanner(
+        ctx, st.qId, solved,
+        `🗼 高度 ${Math.min(100, alt)}%｜🎯 登上塔頂🏰答對第 ${st.qId} 題先可上層！`,
+        `✅ 第 ${st.qId} 題過關！進入🌈天頂門前往下一題！`
+      );
     }
   };
 
