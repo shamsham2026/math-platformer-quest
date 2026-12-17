@@ -3,11 +3,30 @@
 
   const params = new URLSearchParams(location.search);
   const ROOM = (params.get('room') || 'sham2026-p6').replace(/[^a-zA-Z0-9_-]/g, '');
-  const PAPER = Math.max(1, Math.min(6, Number(params.get('paper')) || 1));
-  const DATA_TOPIC = `mq-data-${ROOM}-p${PAPER}-v1`;
-  const CTRL_TOPIC = `mq-ctrl-${ROOM}-p${PAPER}-v1`;
-  const STU_KEY = `mq_cloud_stu_p${PAPER}`;
+  const INIT_PAPER = params.get('paper') ? Math.max(1, Math.min(6, Number(params.get('paper')) || 1)) : null;
+  const DATA_TOPIC = `mq-data-${ROOM}-hub-v1`;
+  const CTRL_TOPIC = `mq-ctrl-${ROOM}-hub-v1`;
+  const STU_KEY = `mq_cloud_hub_${ROOM}`;
   const NTFY_BASE = 'https://ntfy.sh';
+
+  function normPaper(p) {
+    return Math.max(1, Math.min(6, Number(p) || 1));
+  }
+
+  function ensurePaperRec(student, p) {
+    const pid = normPaper(p);
+    if (!student.papers) student.papers = {};
+    if (!student.papers[pid]) {
+      student.papers[pid] = { currentQ: 1, status: 'platforming', coins: 0, score: 0, answers: {} };
+    }
+    return student.papers[pid];
+  }
+
+  function recomputeTotals(student) {
+    const ps = Object.values(student.papers || {});
+    student.score = ps.reduce((sum, x) => sum + (x.score || 0), 0);
+    student.coins = ps.reduce((sum, x) => sum + (x.coins || 0), 0);
+  }
 
   let detectedMode = null; // 'server' | 'cloud'
 
@@ -57,7 +76,7 @@
     try {
       const res = await fetch(`${NTFY_BASE}/${CTRL_TOPIC}/json?poll=1&since=6h`, { cache: 'no-store' });
       const text = await res.text();
-      let cfg = { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null };
+      let cfg = { mode: 'free', pacedQ: 1, paused: false, assignedPaper: null, hintBroadcast: null };
       let resetAt = 0;
       for (const line of text.split('\n')) {
         if (!line.trim()) continue;
@@ -65,37 +84,37 @@
           const ev = JSON.parse(line);
           if (ev.event === 'message' && ev.message) {
             const p = JSON.parse(ev.message);
-            if (p.teacherConfig) cfg = p.teacherConfig;
+            if (p.teacherConfig) cfg = Object.assign({ mode: 'free', pacedQ: 1, paused: false, assignedPaper: null, hintBroadcast: null }, p.teacherConfig);
             if (p.resetAt) resetAt = Math.max(resetAt, p.resetAt);
           }
         } catch (_) {}
       }
       return { cfg, resetAt };
     } catch (_) {
-      return { cfg: { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null }, resetAt: 0 };
+      return { cfg: { mode: 'free', pacedQ: 1, paused: false, assignedPaper: null, hintBroadcast: null }, resetAt: 0 };
     }
   }
 
   const API = {
-    PAPER,
+    INIT_PAPER,
     getMode: detectMode,
 
     async getInfo() {
       const mode = await detectMode();
       if (mode === 'server') {
-        const res = await fetch(`/api/info?paper=${PAPER}`);
+        const res = await fetch('/api/info');
         return res.json();
       }
-      return { mode: 'cloud', room: ROOM, paper: PAPER, ips: [], port: '' };
+      return { mode: 'cloud', room: ROOM, ips: [], port: '' };
     },
 
-    async joinStudent({ id, name, seatNo, avatar }) {
+    async joinStudent({ id, name, seatNo, avatar, paper }) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const res = await fetch(`/api/student/join?paper=${PAPER}`, {
+        const res = await fetch('/api/student/join', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, name, seatNo, avatar, paper: PAPER })
+          body: JSON.stringify({ id, name, seatNo, avatar, paper })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '連線失敗');
@@ -104,6 +123,7 @@
 
       let student = loadLocalStudent();
       const now = Date.now();
+      const activeP = normPaper(paper || INIT_PAPER || 1);
       if (!student || (name && student.name !== name)) {
         student = {
           id: id || ('stu_' + Math.random().toString(36).slice(2, 10)),
@@ -112,40 +132,56 @@
           avatar: avatar || '🦊',
           joinedAt: now,
           lastActiveAt: now,
+          activePaper: activeP,
           currentQ: 1,
           status: 'platforming',
           coins: 0,
           score: 0,
-          answers: {}
+          papers: {}
         };
       } else {
         student.avatar = avatar || student.avatar;
+        if (paper) student.activePaper = activeP;
         student.lastActiveAt = now;
       }
+      ensurePaperRec(student, student.activePaper || 1);
+      recomputeTotals(student);
       saveLocalStudent(student);
       const { cfg } = await fetchLatestConfig();
       ntfyPost(DATA_TOPIC, { eventType: 'join', at: now, student }).catch(() => {});
       return { student, teacherConfig: cfg };
     },
 
-    async updateStudentState({ id, currentQ, status, coins }) {
+    async updateStudentState({ id, paper, currentQ, status, coins }) {
+      const pid = normPaper(paper || 1);
       const mode = await detectMode();
       if (mode === 'server') {
-        await fetch(`/api/student/state?paper=${PAPER}`, {
+        await fetch('/api/student/state', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, currentQ, status, coins, paper: PAPER })
+          body: JSON.stringify({ id, paper: pid, currentQ, status, coins })
         });
         return;
       }
 
       const student = loadLocalStudent();
       if (!student) return;
-      const prevQ = student.currentQ;
-      const prevStatus = student.status;
-      if (typeof currentQ === 'number') student.currentQ = currentQ;
-      if (typeof status === 'string') student.status = status;
-      if (typeof coins === 'number') student.coins = Math.max(student.coins || 0, coins);
+      const pr = ensurePaperRec(student, pid);
+      const prevQ = pr.currentQ;
+      const prevStatus = pr.status;
+      student.activePaper = pid;
+      if (typeof currentQ === 'number') {
+        pr.currentQ = currentQ;
+        student.currentQ = currentQ;
+      }
+      if (typeof status === 'string') {
+        pr.status = status;
+        student.status = status;
+      }
+      if (typeof coins === 'number') {
+        pr.coins = Math.max(pr.coins || 0, coins);
+      }
+      recomputeTotals(student);
       student.lastActiveAt = Date.now();
       saveLocalStudent(student);
 
@@ -156,27 +192,30 @@
         name: student.name,
         seatNo: student.seatNo,
         avatar: student.avatar,
-        currentQ: student.currentQ,
-        status: student.status,
+        paper: pid,
+        currentQ: pr.currentQ,
+        status: pr.status,
+        paperCoins: pr.coins,
         coins: student.coins,
-        openedChest: status === 'answering' && (prevStatus !== 'answering' || prevQ !== student.currentQ)
+        openedChest: status === 'answering' && (prevStatus !== 'answering' || prevQ !== pr.currentQ)
       }).catch(() => {});
     },
 
-    async submitAnswer({ id, qId, answer }) {
+    async submitAnswer({ id, paper, qId, answer }) {
+      const pid = normPaper(paper || 1);
       const mode = await detectMode();
       if (mode === 'server') {
-        const res = await fetch(`/api/student/answer?paper=${PAPER}`, {
+        const res = await fetch('/api/student/answer', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, qId, answer, paper: PAPER })
+          body: JSON.stringify({ id, paper: pid, qId, answer })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '提交失敗');
         return data;
       }
 
-      const q = root.MATH_QUESTIONS.getQuestion(qId, PAPER);
+      const q = root.MATH_QUESTIONS.getQuestion(qId, pid);
       const student = loadLocalStudent();
       if (!q || !student) throw new Error('資料異常，請重新整理頁面');
 
@@ -185,13 +224,15 @@
         throw new Error(`老師目前同步鎖定在第 ${cfg.pacedQ} 題，請等老師解鎖下一題！`);
       }
 
+      const pr = ensurePaperRec(student, pid);
+      student.activePaper = pid;
       const result = q.validate(answer);
       const now = Date.now();
       student.lastActiveAt = now;
-      if (!student.answers[qId]) {
-        student.answers[qId] = { solved: false, attempts: 0, firstTry: false, solvedAt: null, history: [] };
+      if (!pr.answers[qId]) {
+        pr.answers[qId] = { solved: false, attempts: 0, firstTry: false, solvedAt: null, history: [] };
       }
-      const rec = student.answers[qId];
+      const rec = pr.answers[qId];
       rec.attempts += 1;
       rec.history.push({ value: answer, correct: result.correct, at: now });
 
@@ -200,13 +241,16 @@
           rec.solved = true;
           rec.solvedAt = now;
           rec.firstTry = rec.attempts === 1;
-          student.score = (student.score || 0) + (rec.firstTry ? 100 : Math.max(40, 100 - (rec.attempts - 1) * 15));
+          pr.score = (pr.score || 0) + (rec.firstTry ? 100 : Math.max(40, 100 - (rec.attempts - 1) * 15));
         }
-        const solvedCount = Object.values(student.answers).filter(a => a.solved).length;
-        student.status = solvedCount >= 30 ? 'completed' : 'platforming';
+        const solvedCount = Object.values(pr.answers).filter(a => a.solved).length;
+        pr.status = solvedCount >= 30 ? 'completed' : 'platforming';
       } else {
-        student.status = 'answering';
+        pr.status = 'answering';
       }
+      student.status = pr.status;
+      student.currentQ = pr.currentQ;
+      recomputeTotals(student);
       saveLocalStudent(student);
 
       ntfyPost(DATA_TOPIC, {
@@ -216,12 +260,14 @@
         name: student.name,
         seatNo: student.seatNo,
         avatar: student.avatar,
+        paper: pid,
         qId,
         rawAnswer: answer,
         correct: result.correct,
         rec,
+        paperScore: pr.score,
         score: student.score,
-        status: student.status
+        status: pr.status
       }).catch(() => {});
 
       return {
@@ -235,7 +281,7 @@
     async connectStudentStream(studentId, onConfig) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const sse = new EventSource(`/api/student/stream?id=${encodeURIComponent(studentId)}&paper=${PAPER}`);
+        const sse = new EventSource(`/api/student/stream?id=${encodeURIComponent(studentId)}`);
         sse.addEventListener('config', e => {
           try { onConfig(JSON.parse(e.data)); } catch (_) {}
         });
@@ -258,7 +304,7 @@
     async connectTeacherStream(handlers) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const es = new EventSource(`/api/teacher/stream?paper=${PAPER}`);
+        const es = new EventSource('/api/teacher/stream');
         es.onopen = handlers.onOpen;
         es.onerror = handlers.onError;
         es.addEventListener('snapshot', e => handlers.onSnapshot(JSON.parse(e.data)));
@@ -271,7 +317,7 @@
       // Cloud SSE mode (ntfy.sh)
       const students = {};
       const activity = [];
-      let teacherConfig = { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null };
+      let teacherConfig = { mode: 'free', pacedQ: 1, paused: false, assignedPaper: null, hintBroadcast: null };
       let resetCutoff = 0;
 
       const { cfg, resetAt } = await fetchLatestConfig();
@@ -282,7 +328,7 @@
         students: [],
         teacherConfig,
         activityLog: [],
-        serverInfo: { mode: 'cloud', room: ROOM, paper: PAPER, ips: [], port: '' }
+        serverInfo: { mode: 'cloud', room: ROOM, ips: [], port: '' }
       });
 
       function ensureStudent(p) {
@@ -294,11 +340,12 @@
             avatar: p.avatar || '🦊',
             joinedAt: p.at,
             lastActiveAt: p.at,
+            activePaper: normPaper(p.paper || 1),
             currentQ: 1,
             status: 'platforming',
             coins: 0,
             score: 0,
-            answers: {}
+            papers: {}
           };
         }
         return students[p.id];
@@ -309,25 +356,42 @@
         if (p.eventType === 'join' && p.student) {
           const s = p.student;
           const cur = students[s.id];
-          students[s.id] = cur ? Object.assign(cur, s, { answers: Object.assign({}, cur.answers, s.answers) }) : s;
+          if (cur) {
+            const mergedPapers = Object.assign({}, cur.papers || {}, s.papers || {});
+            students[s.id] = Object.assign(cur, s, { papers: mergedPapers });
+          } else {
+            students[s.id] = s;
+          }
+          ensurePaperRec(students[s.id], students[s.id].activePaper || 1);
           handlers.onStudentUpdate(students[s.id]);
-          handlers.onActivity({ id: 'a_' + p.at + Math.random(), at: p.at, type: 'join', studentName: s.name, avatar: s.avatar, detail: '加入了數學冒險！' });
+          handlers.onActivity({ id: 'a_' + p.at + Math.random(), at: p.at, type: 'join', studentName: s.name, avatar: s.avatar, detail: '加入了數學冒險大廳！' });
         } else if (p.eventType === 'state') {
           const s = ensureStudent(p);
-          s.currentQ = p.currentQ || s.currentQ;
-          s.status = p.status || s.status;
-          s.coins = Math.max(s.coins || 0, p.coins || 0);
+          const pid = normPaper(p.paper || s.activePaper || 1);
+          const pr = ensurePaperRec(s, pid);
+          s.activePaper = pid;
+          pr.currentQ = p.currentQ || pr.currentQ;
+          pr.status = p.status || pr.status;
+          if (typeof p.paperCoins === 'number') pr.coins = Math.max(pr.coins || 0, p.paperCoins);
+          s.currentQ = pr.currentQ;
+          s.status = pr.status;
+          recomputeTotals(s);
           s.lastActiveAt = Math.max(s.lastActiveAt || 0, p.at);
           handlers.onStudentUpdate(s);
           if (p.openedChest) {
-            handlers.onActivity({ id: 'a_' + p.at + Math.random(), at: p.at, type: 'open', studentName: s.name, avatar: s.avatar, detail: `開啟了第 ${s.currentQ} 題寶箱` });
+            handlers.onActivity({ id: 'a_' + p.at + Math.random(), at: p.at, type: 'open', studentName: s.name, avatar: s.avatar, detail: `[試卷${pid}] 開啟第 ${pr.currentQ} 題寶箱` });
           }
         } else if (p.eventType === 'answer') {
           const s = ensureStudent(p);
+          const pid = normPaper(p.paper || s.activePaper || 1);
+          const pr = ensurePaperRec(s, pid);
+          s.activePaper = pid;
           s.lastActiveAt = Math.max(s.lastActiveAt || 0, p.at);
-          s.score = Math.max(s.score || 0, p.score || 0);
-          s.status = p.status || s.status;
-          if (p.rec) s.answers[p.qId] = p.rec;
+          if (p.rec) pr.answers[p.qId] = p.rec;
+          if (typeof p.paperScore === 'number') pr.score = Math.max(pr.score || 0, p.paperScore);
+          pr.status = p.status || pr.status;
+          s.status = pr.status;
+          recomputeTotals(s);
           handlers.onStudentUpdate(s);
           handlers.onActivity({
             id: 'a_' + p.at + Math.random(),
@@ -336,8 +400,8 @@
             studentName: s.name,
             avatar: s.avatar,
             detail: p.correct
-              ? `第 ${p.qId} 題答對了！「${p.rawAnswer}」${p.rec && p.rec.firstTry ? ' (一次過 ⭐)' : ` (第 ${p.rec ? p.rec.attempts : 1} 次)`}`
-              : `第 ${p.qId} 題填了「${p.rawAnswer}」（未正確 · 第 ${p.rec ? p.rec.attempts : 1} 次）`
+              ? `[試卷${pid} Q${p.qId}] 答對了！「${p.rawAnswer}」${p.rec && p.rec.firstTry ? ' (一次過 ⭐)' : ` (第 ${p.rec ? p.rec.attempts : 1} 次)`}`
+              : `[試卷${pid} Q${p.qId}] 填了「${p.rawAnswer}」（未正確 · 第 ${p.rec ? p.rec.attempts : 1} 次）`
           });
         }
       }
@@ -389,15 +453,15 @@
     async sendTeacherControl(payload) {
       const mode = await detectMode();
       if (mode === 'server') {
-        const res = await fetch(`/api/teacher/control?paper=${PAPER}`, {
+        const res = await fetch('/api/teacher/control', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(Object.assign({}, payload, { paper: PAPER }))
+          body: JSON.stringify(payload)
         });
         return res.json();
       }
 
-      const cur = (API._cloudConfigRef && API._cloudConfigRef()) || { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null };
+      const cur = (API._cloudConfigRef && API._cloudConfigRef()) || { mode: 'free', pacedQ: 1, paused: false, assignedPaper: null, hintBroadcast: null };
       let next = Object.assign({}, cur);
       let resetAt = null;
       if (payload.action === 'set_mode') {
@@ -405,15 +469,18 @@
         if (typeof payload.pacedQ === 'number') next.pacedQ = Math.max(1, Math.min(30, payload.pacedQ));
       } else if (payload.action === 'set_paced_q') {
         next.pacedQ = Math.max(1, Math.min(30, Number(payload.pacedQ) || 1));
+      } else if (payload.action === 'set_assigned_paper') {
+        next.assignedPaper = payload.assignedPaper ? normPaper(payload.assignedPaper) : null;
       } else if (payload.action === 'toggle_pause') {
         next.paused = Boolean(payload.paused);
       } else if (payload.action === 'broadcast_hint') {
-        const q = root.MATH_QUESTIONS.getQuestion(Number(payload.qId), PAPER);
-        next.hintBroadcast = q ? { qId: q.id, text: payload.text || q.hint, at: Date.now() } : null;
+        const pid = normPaper(payload.paper || 1);
+        const q = root.MATH_QUESTIONS.getQuestion(Number(payload.qId), pid);
+        next.hintBroadcast = q ? { paper: pid, qId: q.id, text: payload.text || q.hint, at: Date.now() } : null;
       } else if (payload.action === 'clear_hint') {
         next.hintBroadcast = null;
       } else if (payload.action === 'reset_session') {
-        next = { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null };
+        next = { mode: 'free', pacedQ: 1, paused: false, assignedPaper: null, hintBroadcast: null };
         resetAt = Date.now();
         if (API._cloudResetCutoff) API._cloudResetCutoff(resetAt);
       }

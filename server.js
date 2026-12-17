@@ -25,57 +25,52 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-function createEmptyPaperState() {
+function normPaper(p) {
+  const n = Number(p) || 1;
+  return Math.max(1, Math.min(6, Math.floor(n)));
+}
+
+function createEmptyHubState() {
   return {
     students: {},
     teacherConfig: {
       mode: 'free', // 'free' | 'paced'
       pacedQ: 1,
       paused: false,
+      assignedPaper: null, // null | 1..6
       hintBroadcast: null
     },
     activityLog: []
   };
 }
 
-function normPaper(p) {
-  const n = Number(p) || 1;
-  return Math.max(1, Math.min(6, Math.floor(n)));
+function ensurePaperRec(student, p) {
+  const pid = normPaper(p);
+  if (!student.papers) student.papers = {};
+  if (!student.papers[pid]) {
+    student.papers[pid] = { currentQ: 1, status: 'platforming', coins: 0, score: 0, answers: {} };
+  }
+  return student.papers[pid];
 }
 
-// In-memory state keyed by paperId (1..6)
-let papersState = {};
-for (let p = 1; p <= 6; p++) papersState[p] = createEmptyPaperState();
-
-function getPaperState(p) {
-  const id = normPaper(p);
-  if (!papersState[id]) papersState[id] = createEmptyPaperState();
-  return papersState[id];
+function recomputeTotals(student) {
+  const ps = Object.values(student.papers || {});
+  student.score = ps.reduce((sum, x) => sum + (x.score || 0), 0);
+  student.coins = ps.reduce((sum, x) => sum + (x.coins || 0), 0);
 }
+
+let state = createEmptyHubState();
 
 function loadSession() {
   try {
     if (fs.existsSync(SAVE_FILE)) {
       const raw = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'));
-      if (raw && typeof raw === 'object') {
-        if (raw.papers) {
-          for (const k of Object.keys(raw.papers)) {
-            const id = normPaper(k);
-            const ps = raw.papers[k] || {};
-            papersState[id] = {
-              students: ps.students || {},
-              teacherConfig: Object.assign(createEmptyPaperState().teacherConfig, ps.teacherConfig || {}),
-              activityLog: Array.isArray(ps.activityLog) ? ps.activityLog : []
-            };
-          }
-        } else {
-          // Legacy single-paper migration into Paper 1
-          papersState[1] = {
-            students: raw.students || {},
-            teacherConfig: Object.assign(createEmptyPaperState().teacherConfig, raw.teacherConfig || {}),
-            activityLog: Array.isArray(raw.activityLog) ? raw.activityLog : []
-          };
-        }
+      if (raw && typeof raw === 'object' && raw.hub) {
+        state = {
+          students: raw.hub.students || {},
+          teacherConfig: Object.assign(createEmptyHubState().teacherConfig, raw.hub.teacherConfig || {}),
+          activityLog: Array.isArray(raw.hub.activityLog) ? raw.hub.activityLog : []
+        };
       }
     }
   } catch (err) {
@@ -89,7 +84,7 @@ function scheduleSave() {
   saveTimer = setTimeout(() => {
     saveTimer = null;
     try {
-      fs.writeFileSync(SAVE_FILE, JSON.stringify({ papers: papersState }, null, 2), 'utf8');
+      fs.writeFileSync(SAVE_FILE, JSON.stringify({ hub: state }, null, 2), 'utf8');
     } catch (err) {
       console.warn('Failed to save session:', err.message);
     }
@@ -98,21 +93,9 @@ function scheduleSave() {
 
 loadSession();
 
-// SSE clients per paperId
-const teacherClientsByPaper = new Map(); // paperId -> Set(res)
-const studentClientsByPaper = new Map(); // paperId -> Map(studentId -> Set(res))
-
-function getTeacherClients(p) {
-  const id = normPaper(p);
-  if (!teacherClientsByPaper.has(id)) teacherClientsByPaper.set(id, new Set());
-  return teacherClientsByPaper.get(id);
-}
-
-function getStudentClients(p) {
-  const id = normPaper(p);
-  if (!studentClientsByPaper.has(id)) studentClientsByPaper.set(id, new Map());
-  return studentClientsByPaper.get(id);
-}
+// SSE clients
+const teacherClients = new Set();
+const studentClients = new Map(); // studentId -> Set(res)
 
 function sendSSE(res, event, data) {
   try {
@@ -120,30 +103,29 @@ function sendSSE(res, event, data) {
   } catch (_) {}
 }
 
-function broadcastTeacher(paperId, event, data) {
-  for (const res of getTeacherClients(paperId)) {
+function broadcastTeacher(event, data) {
+  for (const res of teacherClients) {
     sendSSE(res, event, data);
   }
 }
 
-function broadcastAllStudents(paperId, event, data) {
-  for (const set of getStudentClients(paperId).values()) {
+function broadcastAllStudents(event, data) {
+  for (const set of studentClients.values()) {
     for (const res of set) {
       sendSSE(res, event, data);
     }
   }
 }
 
-function addActivity(paperId, entry) {
-  const st = getPaperState(paperId);
+function addActivity(entry) {
   const item = {
     id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
     at: Date.now(),
     ...entry
   };
-  st.activityLog.unshift(item);
-  if (st.activityLog.length > 100) st.activityLog.length = 100;
-  broadcastTeacher(paperId, 'activity', item);
+  state.activityLog.unshift(item);
+  if (state.activityLog.length > 100) state.activityLog.length = 100;
+  broadcastTeacher('activity', item);
 }
 
 function getLanIPs() {
@@ -205,18 +187,14 @@ function serveFile(res, filePath) {
   });
 }
 
-function getTeacherSnapshot(paperId) {
-  const p = normPaper(paperId);
-  const st = getPaperState(p);
+function getTeacherSnapshot() {
   return {
-    paper: p,
-    students: Object.values(st.students),
-    teacherConfig: st.teacherConfig,
-    activityLog: st.activityLog,
+    students: Object.values(state.students),
+    teacherConfig: state.teacherConfig,
+    activityLog: state.activityLog,
     serverInfo: {
       port: PORT,
-      ips: getLanIPs(),
-      paper: p
+      ips: getLanIPs()
     }
   };
 }
@@ -230,9 +208,7 @@ function csvEscape(v) {
 const server = http.createServer(async (req, res) => {
   const parsed = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = parsed.pathname;
-  const queryPaper = normPaper(parsed.searchParams.get('paper'));
 
-  // Routes for HTML pages
   if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
     return serveFile(res, path.join(PUBLIC_DIR, 'index.html'));
   }
@@ -243,39 +219,35 @@ const server = http.createServer(async (req, res) => {
     return serveFile(res, path.join(PUBLIC_DIR, 'teacher.html'));
   }
 
-  // API endpoints
   if (req.method === 'GET' && pathname === '/api/info') {
-    return json(res, 200, { port: PORT, ips: getLanIPs(), totalQuestions: QUESTIONS.length, paper: queryPaper });
+    return json(res, 200, { port: PORT, ips: getLanIPs(), totalQuestions: QUESTIONS.length });
   }
 
   if (req.method === 'GET' && pathname === '/api/teacher/state') {
-    return json(res, 200, getTeacherSnapshot(queryPaper));
+    return json(res, 200, getTeacherSnapshot());
   }
 
   if (req.method === 'GET' && pathname === '/api/teacher/stream') {
-    const tClients = getTeacherClients(queryPaper);
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive'
     });
     res.write(': connected\n\n');
-    tClients.add(res);
-    sendSSE(res, 'snapshot', getTeacherSnapshot(queryPaper));
+    teacherClients.add(res);
+    sendSSE(res, 'snapshot', getTeacherSnapshot());
     const ka = setInterval(() => {
       try { res.write(': ping\n\n'); } catch (_) {}
     }, 20000);
     req.on('close', () => {
       clearInterval(ka);
-      tClients.delete(res);
+      teacherClients.delete(res);
     });
     return;
   }
 
   if (req.method === 'GET' && pathname === '/api/student/stream') {
     const id = parsed.searchParams.get('id') || '';
-    const sClients = getStudentClients(queryPaper);
-    const st = getPaperState(queryPaper);
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -283,18 +255,18 @@ const server = http.createServer(async (req, res) => {
     });
     res.write(': connected\n\n');
     if (id) {
-      if (!sClients.has(id)) sClients.set(id, new Set());
-      sClients.get(id).add(res);
+      if (!studentClients.has(id)) studentClients.set(id, new Set());
+      studentClients.get(id).add(res);
     }
-    sendSSE(res, 'config', st.teacherConfig);
+    sendSSE(res, 'config', state.teacherConfig);
     const ka = setInterval(() => {
       try { res.write(': ping\n\n'); } catch (_) {}
     }, 20000);
     req.on('close', () => {
       clearInterval(ka);
-      if (id && sClients.has(id)) {
-        sClients.get(id).delete(res);
-        if (sClients.get(id).size === 0) sClients.delete(id);
+      if (id && studentClients.has(id)) {
+        studentClients.get(id).delete(res);
+        if (studentClients.get(id).size === 0) studentClients.delete(id);
       }
     });
     return;
@@ -303,17 +275,15 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/student/join') {
     try {
       const body = await readBody(req);
-      const paperId = normPaper(body.paper || queryPaper);
-      const st = getPaperState(paperId);
       const name = String(body.name || '').trim().slice(0, 24);
       const seatNo = String(body.seatNo || '').trim().slice(0, 10);
       const avatar = String(body.avatar || '🦊').slice(0, 8);
+      const activeP = normPaper(body.paper || state.teacherConfig.assignedPaper || 1);
       if (!name) return json(res, 400, { error: '請輸入姓名' });
 
-      // Reuse existing student if same id provided or matching name+seatNo
-      let student = body.id && st.students[body.id] ? st.students[body.id] : null;
+      let student = body.id && state.students[body.id] ? state.students[body.id] : null;
       if (!student) {
-        const existing = Object.values(st.students).find(
+        const existing = Object.values(state.students).find(
           s => s.name === name && (s.seatNo || '') === seatNo
         );
         if (existing) student = existing;
@@ -328,23 +298,28 @@ const server = http.createServer(async (req, res) => {
           avatar,
           joinedAt: Date.now(),
           lastActiveAt: Date.now(),
+          activePaper: activeP,
           currentQ: 1,
           status: 'platforming',
           coins: 0,
           score: 0,
-          answers: {}
+          papers: {}
         };
-        st.students[id] = student;
-        addActivity(paperId, { type: 'join', studentId: id, studentName: name, avatar, detail: '加入了數學冒險！' });
+        ensurePaperRec(student, activeP);
+        state.students[id] = student;
+        addActivity({ type: 'join', studentId: id, studentName: name, avatar, detail: '加入了數學冒險大廳！' });
       } else {
         student.avatar = avatar || student.avatar;
+        if (body.paper) student.activePaper = activeP;
+        ensurePaperRec(student, student.activePaper || 1);
+        recomputeTotals(student);
         student.lastActiveAt = Date.now();
-        addActivity(paperId, { type: 'join', studentId: student.id, studentName: student.name, avatar: student.avatar, detail: '重新連線繼續闖關' });
+        addActivity({ type: 'join', studentId: student.id, studentName: student.name, avatar: student.avatar, detail: '重新連線繼續闖關' });
       }
 
       scheduleSave();
-      broadcastTeacher(paperId, 'student_update', student);
-      return json(res, 200, { student, teacherConfig: st.teacherConfig });
+      broadcastTeacher('student_update', student);
+      return json(res, 200, { student, teacherConfig: state.teacherConfig });
     } catch (e) {
       return json(res, 400, { error: e.message });
     }
@@ -353,38 +328,42 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/student/state') {
     try {
       const body = await readBody(req);
-      const paperId = normPaper(body.paper || queryPaper);
-      const st = getPaperState(paperId);
-      const student = st.students[body.id];
+      const student = state.students[body.id];
       if (!student) return json(res, 404, { error: 'Student not found' });
 
-      const prevQ = student.currentQ;
-      const prevStatus = student.status;
+      const pid = normPaper(body.paper || student.activePaper || 1);
+      const pr = ensurePaperRec(student, pid);
+      const prevQ = pr.currentQ;
+      const prevStatus = pr.status;
+      student.activePaper = pid;
       if (typeof body.currentQ === 'number' && body.currentQ >= 1 && body.currentQ <= 30) {
-        student.currentQ = body.currentQ;
+        pr.currentQ = body.currentQ;
       }
       if (typeof body.status === 'string') {
-        student.status = body.status;
+        pr.status = body.status;
       }
       if (typeof body.coins === 'number') {
-        student.coins = Math.max(student.coins, body.coins);
+        pr.coins = Math.max(pr.coins || 0, body.coins);
       }
+      student.currentQ = pr.currentQ;
+      student.status = pr.status;
+      recomputeTotals(student);
       student.lastActiveAt = Date.now();
 
-      if (body.status === 'answering' && (prevStatus !== 'answering' || prevQ !== student.currentQ)) {
-        addActivity(paperId, {
+      if (body.status === 'answering' && (prevStatus !== 'answering' || prevQ !== pr.currentQ)) {
+        addActivity({
           type: 'open',
           studentId: student.id,
           studentName: student.name,
           avatar: student.avatar,
-          qId: student.currentQ,
-          detail: `開啟了第 ${student.currentQ} 題寶箱`
+          qId: pr.currentQ,
+          detail: `[試卷${pid}] 開啟第 ${pr.currentQ} 題寶箱`
         });
       }
 
       scheduleSave();
-      broadcastTeacher(paperId, 'student_update', student);
-      return json(res, 200, { ok: true, teacherConfig: st.teacherConfig });
+      broadcastTeacher('student_update', student);
+      return json(res, 200, { ok: true, teacherConfig: state.teacherConfig });
     } catch (e) {
       return json(res, 400, { error: e.message });
     }
@@ -393,74 +372,68 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/student/answer') {
     try {
       const body = await readBody(req);
-      const paperId = normPaper(body.paper || queryPaper);
-      const st = getPaperState(paperId);
-      const student = st.students[body.id];
+      const student = state.students[body.id];
       if (!student) return json(res, 404, { error: 'Student not found' });
 
+      const pid = normPaper(body.paper || student.activePaper || 1);
       const qId = Number(body.qId);
-      const q = getQuestion(qId, paperId);
+      const q = getQuestion(qId, pid);
       if (!q) return json(res, 400, { error: 'Invalid question ID' });
 
       const rawAnswer = String(body.answer || '').trim();
       if (!rawAnswer) return json(res, 400, { error: '請先填寫答案喔！' });
 
-      if (st.teacherConfig.mode === 'paced' && qId > st.teacherConfig.pacedQ) {
-        return json(res, 403, { error: `老師目前同步鎖定在第 ${st.teacherConfig.pacedQ} 題，請等老師解鎖下一題！` });
+      if (state.teacherConfig.mode === 'paced' && qId > state.teacherConfig.pacedQ) {
+        return json(res, 403, { error: `老師目前同步鎖定在第 ${state.teacherConfig.pacedQ} 題，請等老師解鎖下一題！` });
       }
 
+      const pr = ensurePaperRec(student, pid);
+      student.activePaper = pid;
       const result = q.validate(rawAnswer);
       const now = Date.now();
       student.lastActiveAt = now;
 
-      if (!student.answers[qId]) {
-        student.answers[qId] = {
-          solved: false,
-          attempts: 0,
-          firstTry: false,
-          solvedAt: null,
-          history: []
-        };
+      if (!pr.answers[qId]) {
+        pr.answers[qId] = { solved: false, attempts: 0, firstTry: false, solvedAt: null, history: [] };
       }
-      const rec = student.answers[qId];
+      const rec = pr.answers[qId];
       rec.attempts += 1;
-      rec.history.push({
-        value: rawAnswer,
-        correct: result.correct,
-        at: now
-      });
+      rec.history.push({ value: rawAnswer, correct: result.correct, at: now });
 
       if (result.correct) {
         if (!rec.solved) {
           rec.solved = true;
           rec.solvedAt = now;
           rec.firstTry = rec.attempts === 1;
-          student.score += rec.firstTry ? 100 : Math.max(40, 100 - (rec.attempts - 1) * 15);
+          pr.score = (pr.score || 0) + (rec.firstTry ? 100 : Math.max(40, 100 - (rec.attempts - 1) * 15));
         }
-        const solvedCount = Object.values(student.answers).filter(a => a.solved).length;
-        student.status = solvedCount >= 30 ? 'completed' : 'platforming';
-        addActivity(paperId, {
+        const solvedCount = Object.values(pr.answers).filter(a => a.solved).length;
+        pr.status = solvedCount >= 30 ? 'completed' : 'platforming';
+        addActivity({
           type: 'correct',
           studentId: student.id,
           studentName: student.name,
           avatar: student.avatar,
           qId,
-          detail: `第 ${qId} 題答對了！「${rawAnswer}」${rec.firstTry ? ' (一次過 ⭐)' : ` (第 ${rec.attempts} 次)`}`
+          detail: `[試卷${pid} Q${qId}] 答對了！「${rawAnswer}」${rec.firstTry ? ' (一次過 ⭐)' : ` (第 ${rec.attempts} 次)`}`
         });
       } else {
-        student.status = 'answering';
-        addActivity(paperId, {
+        pr.status = 'answering';
+        addActivity({
           type: 'wrong',
           studentId: student.id,
           studentName: student.name,
           avatar: student.avatar,
           qId,
-          detail: `第 ${qId} 題填了「${rawAnswer}」（未正確 · 第 ${rec.attempts} 次）`
+          detail: `[試卷${pid} Q${qId}] 填了「${rawAnswer}」（未正確 · 第 ${rec.attempts} 次）`
         });
       }
+      student.status = pr.status;
+      student.currentQ = pr.currentQ;
+      recomputeTotals(student);
 
       scheduleSave();
-      broadcastTeacher(paperId, 'student_update', student);
+      broadcastTeacher('student_update', student);
 
       return json(res, 200, {
         correct: result.correct,
@@ -476,58 +449,58 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/teacher/control') {
     try {
       const body = await readBody(req);
-      const paperId = normPaper(body.paper || queryPaper);
-      const st = getPaperState(paperId);
       if (body.action === 'set_mode') {
-        st.teacherConfig.mode = body.mode === 'paced' ? 'paced' : 'free';
+        state.teacherConfig.mode = body.mode === 'paced' ? 'paced' : 'free';
         if (typeof body.pacedQ === 'number') {
-          st.teacherConfig.pacedQ = Math.max(1, Math.min(30, body.pacedQ));
+          state.teacherConfig.pacedQ = Math.max(1, Math.min(30, body.pacedQ));
         }
       } else if (body.action === 'set_paced_q') {
-        st.teacherConfig.pacedQ = Math.max(1, Math.min(30, Number(body.pacedQ) || 1));
+        state.teacherConfig.pacedQ = Math.max(1, Math.min(30, Number(body.pacedQ) || 1));
+      } else if (body.action === 'set_assigned_paper') {
+        state.teacherConfig.assignedPaper = body.assignedPaper ? normPaper(body.assignedPaper) : null;
       } else if (body.action === 'toggle_pause') {
-        st.teacherConfig.paused = Boolean(body.paused);
+        state.teacherConfig.paused = Boolean(body.paused);
       } else if (body.action === 'broadcast_hint') {
+        const pid = normPaper(body.paper || 1);
         const qId = Number(body.qId);
-        const q = getQuestion(qId, paperId);
-        st.teacherConfig.hintBroadcast = q
-          ? { qId, text: body.text || q.hint, at: Date.now() }
+        const q = getQuestion(qId, pid);
+        state.teacherConfig.hintBroadcast = q
+          ? { paper: pid, qId, text: body.text || q.hint, at: Date.now() }
           : null;
       } else if (body.action === 'clear_hint') {
-        st.teacherConfig.hintBroadcast = null;
+        state.teacherConfig.hintBroadcast = null;
       } else if (body.action === 'reset_session') {
-        st.students = {};
-        st.activityLog = [];
-        st.teacherConfig = { mode: 'free', pacedQ: 1, paused: false, hintBroadcast: null };
-        broadcastTeacher(paperId, 'snapshot', getTeacherSnapshot(paperId));
+        state = createEmptyHubState();
+        broadcastTeacher('snapshot', getTeacherSnapshot());
       } else if (body.action === 'remove_student' && body.studentId) {
-        delete st.students[body.studentId];
-        broadcastTeacher(paperId, 'snapshot', getTeacherSnapshot(paperId));
+        delete state.students[body.studentId];
+        broadcastTeacher('snapshot', getTeacherSnapshot());
       }
 
       scheduleSave();
-      broadcastTeacher(paperId, 'config', st.teacherConfig);
-      broadcastAllStudents(paperId, 'config', st.teacherConfig);
-      return json(res, 200, { ok: true, teacherConfig: st.teacherConfig });
+      broadcastTeacher('config', state.teacherConfig);
+      broadcastAllStudents('config', state.teacherConfig);
+      return json(res, 200, { ok: true, teacherConfig: state.teacherConfig });
     } catch (e) {
       return json(res, 400, { error: e.message });
     }
   }
 
   if (req.method === 'GET' && pathname === '/api/teacher/export') {
-    const st = getPaperState(queryPaper);
-    const headers = ['學號', '姓名', '頭像', '目前關卡', '完成題數', '一次答對題數', '積分'];
+    const pid = normPaper(parsed.searchParams.get('paper') || 1);
+    const headers = ['試卷', '學號', '姓名', '頭像', '目前關卡', '完成題數', '一次答對題數', '積分'];
     for (let i = 1; i <= 30; i++) {
       headers.push(`Q${i}狀態`, `Q${i}嘗試次數`, `Q${i}作答紀錄`);
     }
     const rows = [headers.map(csvEscape).join(',')];
-    for (const s of Object.values(st.students)) {
-      const ansList = Object.values(s.answers || {});
+    for (const s of Object.values(state.students)) {
+      const pr = (s.papers && s.papers[pid]) || { currentQ: 1, score: 0, answers: {} };
+      const ansList = Object.values(pr.answers || {});
       const solvedCount = ansList.filter(a => a.solved).length;
       const firstTryCount = ansList.filter(a => a.firstTry).length;
-      const row = [s.seatNo || '', s.name, s.avatar, s.currentQ, solvedCount, firstTryCount, s.score];
+      const row = [`試卷${pid}`, s.seatNo || '', s.name, s.avatar, pr.currentQ, solvedCount, firstTryCount, pr.score || 0];
       for (let i = 1; i <= 30; i++) {
-        const a = (s.answers || {})[i];
+        const a = (pr.answers || {})[i];
         if (!a) {
           row.push('未作答', 0, '');
         } else {
@@ -541,12 +514,11 @@ const server = http.createServer(async (req, res) => {
     const csv = '\uFEFF' + rows.join('\r\n');
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="math-quest-paper-${queryPaper}-report.csv"`
+      'Content-Disposition': `attachment; filename="math-quest-paper-${pid}-report.csv"`
     });
     return res.end(csv);
   }
 
-  // Fallback static files inside public/
   const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
   const fullPath = path.join(PUBLIC_DIR, safePath);
   if (fullPath.startsWith(PUBLIC_DIR) && fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
@@ -560,14 +532,14 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   const ips = getLanIPs();
   console.log('\n======================================================');
-  console.log('  🎮 小六數學平台冒險 (1-30題) 已啟動！');
+  console.log('  🎮 小六數學 6合1 平台大冒險已啟動！');
   console.log(`  本機網址:   http://localhost:${PORT}`);
   if (ips.length) {
     ips.forEach(ip => {
       console.log(`  區網分享:   http://${ip}:${PORT}`);
     });
   }
-  console.log(`  學生入口:   http://localhost:${PORT}/student`);
-  console.log(`  教師控制台: http://localhost:${PORT}/teacher`);
+  console.log(`  學生統一入口: http://localhost:${PORT}/student`);
+  console.log(`  教師統一主頁: http://localhost:${PORT}/teacher`);
   console.log('======================================================\n');
 });

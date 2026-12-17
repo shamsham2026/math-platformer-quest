@@ -2,13 +2,26 @@
   'use strict';
 
   const urlParams = new URLSearchParams(location.search);
-  const PAPER = Math.max(1, Math.min(6, Number(urlParams.get('paper')) || 1));
-  const PAPER_META = window.MATH_QUESTIONS.getPaper(PAPER);
-  const WORLDS = PAPER_META.worlds;
-  const GAME_TYPE = PAPER_META.gameType || 'platformer';
-  const MINI_ENGINE = GAME_TYPE !== 'platformer' && window.MATH_MINI_GAMES ? window.MATH_MINI_GAMES[GAME_TYPE] : null;
+  let PAPER = Math.max(1, Math.min(6, Number(urlParams.get('paper')) || 1));
+  let PAPER_META = window.MATH_QUESTIONS.getPaper(PAPER);
+  let WORLDS = PAPER_META.worlds;
+  let GAME_TYPE = PAPER_META.gameType || 'platformer';
+  let MINI_ENGINE = GAME_TYPE !== 'platformer' && window.MATH_MINI_GAMES ? window.MATH_MINI_GAMES[GAME_TYPE] : null;
   function getQuestion(id) {
     return window.MATH_QUESTIONS.getQuestion(id, PAPER);
+  }
+  function getPaperRec() {
+    if (!student) return { currentQ: 1, coins: 0, score: 0, answers: {} };
+    if (student.papers && student.papers[PAPER]) return student.papers[PAPER];
+    return { currentQ: student.currentQ || 1, coins: student.coins || 0, score: student.score || 0, answers: student.answers || {} };
+  }
+  function awardCoins(n) {
+    if (!student) return;
+    if (!student.papers) student.papers = {};
+    if (!student.papers[PAPER]) student.papers[PAPER] = { currentQ: currentLevel, coins: 0, score: 0, answers: {} };
+    student.papers[PAPER].coins = (student.papers[PAPER].coins || 0) + (n || 1);
+    student.coins = (student.coins || 0) + (n || 1);
+    updateHUD();
   }
 
   // --- Audio (Web Audio API synth, zero external assets) ---
@@ -139,25 +152,73 @@
   const mapContent = document.getElementById('mapContent');
   const pauseOverlay = document.getElementById('pauseOverlay');
 
-  // Apply paper title & control hints to UI
-  const joinPaperBadge = document.getElementById('joinPaperBadge');
-  const joinGameSubtitle = document.getElementById('joinGameSubtitle');
-  const controlsTip = document.getElementById('controlsTip');
-  const btnUpEl = document.getElementById('btnUp');
-  const btnDownEl = document.getElementById('btnDown');
-  const btnJumpEl = document.getElementById('btnJump');
-  if (joinPaperBadge) joinPaperBadge.textContent = `${PAPER_META.gameIcon} ${PAPER_META.titleZh} · ${PAPER_META.gameZh}`;
-  if (joinGameSubtitle) joinGameSubtitle.textContent = `${PAPER_META.titleEn} · ${PAPER_META.gameEn}（1–30 題）`;
-  if (controlsTip) controlsTip.textContent = `⌨️ 操作：${PAPER_META.controlsZh} | 右上角可「直接開題」或「看地圖」`;
-  if (MINI_ENGINE) {
-    if (MINI_ENGINE.usesFourWay) {
-      if (btnUpEl) btnUpEl.classList.remove('hidden');
-      if (btnDownEl) btnDownEl.classList.remove('hidden');
-    }
-    if (btnJumpEl && MINI_ENGINE.actionLabel) {
-      btnJumpEl.textContent = MINI_ENGINE.actionLabel;
-    }
+  const paperLobbyModal = document.getElementById('paperLobbyModal');
+  const paperLobbyGrid = document.getElementById('paperLobbyGrid');
+  const switchPaperBtn = document.getElementById('switchPaperBtn');
+  const closeLobbyBtn = document.getElementById('closeLobbyBtn');
+
+  function applyPaperUI() {
+    if (controlsTip) controlsTip.textContent = `⌨️ 操作：${PAPER_META.controlsZh} | 右上角可「直接開題」或「切換試卷」`;
+    if (btnUpEl) btnUpEl.classList.toggle('hidden', !(MINI_ENGINE && MINI_ENGINE.usesFourWay));
+    if (btnDownEl) btnDownEl.classList.toggle('hidden', !(MINI_ENGINE && MINI_ENGINE.usesFourWay));
+    if (btnJumpEl) btnJumpEl.textContent = (MINI_ENGINE && MINI_ENGINE.actionLabel) ? MINI_ENGINE.actionLabel : '⬆ 跳躍';
   }
+
+  function applyPaperMeta(pId) {
+    PAPER = Math.max(1, Math.min(6, Number(pId) || 1));
+    PAPER_META = window.MATH_QUESTIONS.getPaper(PAPER);
+    WORLDS = PAPER_META.worlds;
+    GAME_TYPE = PAPER_META.gameType || 'platformer';
+    MINI_ENGINE = GAME_TYPE !== 'platformer' && window.MATH_MINI_GAMES ? window.MATH_MINI_GAMES[GAME_TYPE] : null;
+    applyPaperUI();
+  }
+
+  function renderPaperLobby() {
+    if (!paperLobbyGrid) return;
+    const papers = Object.values(window.MATH_QUESTIONS.PAPERS || {});
+    const colors = ['#dcfce7', '#e0f2fe', '#fee2e2', '#f3e8ff', '#cffafe', '#fef3c7'];
+    paperLobbyGrid.innerHTML = papers.map((p, idx) => {
+      const pr = student && student.papers && student.papers[p.id];
+      const solved = pr ? Object.values(pr.answers || {}).filter(a => a.solved).length : 0;
+      const isCur = p.id === PAPER;
+      return `<button type="button" data-pick-paper="${p.id}" style="text-align:left;padding:14px;border-radius:14px;border:2px solid ${isCur ? '#4f46e5' : '#cbd5e1'};background:${isCur ? '#eef2ff' : '#fff'};cursor:pointer;display:flex;gap:12px;align-items:center;">
+        <span style="font-size:32px;width:48px;height:48px;border-radius:12px;background:${colors[idx % colors.length]};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${p.gameIcon}</span>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:12px;font-weight:800;color:#4f46e5;">${p.titleZh}</div>
+          <div style="font-size:15px;font-weight:800;color:#0f172a;">${p.gameZh}</div>
+          <div style="font-size:12px;color:#64748b;margin-top:2px;">進度：${solved}/30 題 ${solved >= 30 ? '🏆' : ''}</div>
+        </div>
+      </button>`;
+    }).join('');
+  }
+
+  function openPaperLobby() {
+    renderPaperLobby();
+    if (paperLobbyModal) paperLobbyModal.classList.remove('hidden');
+  }
+
+  function switchPaper(nextP) {
+    applyPaperMeta(nextP);
+    if (paperLobbyModal) paperLobbyModal.classList.add('hidden');
+    if (modalOpen) closeQuestionModal();
+    if (!mapModal.classList.contains('hidden')) mapModal.classList.add('hidden');
+    const pr = getPaperRec();
+    let q = pr.currentQ || 1;
+    if (teacherConfig.mode === 'paced' && q > teacherConfig.pacedQ) q = teacherConfig.pacedQ;
+    loadLevel(q);
+  }
+
+  if (switchPaperBtn) switchPaperBtn.addEventListener('click', openPaperLobby);
+  if (closeLobbyBtn) closeLobbyBtn.addEventListener('click', () => paperLobbyModal && paperLobbyModal.classList.add('hidden'));
+  if (paperLobbyGrid) {
+    paperLobbyGrid.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-pick-paper]');
+      if (!btn) return;
+      switchPaper(Number(btn.dataset.pickPaper));
+    });
+  }
+
+  applyPaperUI();
 
   // --- Join Logic ---
   avatarGrid.addEventListener('click', e => {
@@ -168,6 +229,7 @@
     selectedAvatar = btn.dataset.av;
   });
 
+  let loopStarted = false;
   async function joinGame(savedId) {
     const name = stuName.value.trim();
     const seatNo = stuSeat.value.trim();
@@ -177,10 +239,11 @@
     }
     joinErr.textContent = '';
     try {
-      const data = await window.MQ_SYNC.joinStudent({ id: savedId, name, seatNo, avatar: selectedAvatar });
+      const explicitPaper = urlParams.get('paper') ? Number(urlParams.get('paper')) : null;
+      const data = await window.MQ_SYNC.joinStudent({ id: savedId, name, seatNo, avatar: selectedAvatar, paper: explicitPaper });
       student = data.student;
       teacherConfig = data.teacherConfig || teacherConfig;
-      sessionStorage.setItem(`mq_student_id_p${PAPER}`, student.id);
+      sessionStorage.setItem('mq_hub_student_id', student.id);
       sessionStorage.setItem('mq_student_name', student.name);
       sessionStorage.setItem('mq_student_seat', student.seatNo || '');
       sessionStorage.setItem('mq_student_avatar', student.avatar || '🦊');
@@ -188,12 +251,20 @@
       joinScreen.classList.add('hidden');
       gameScreen.classList.remove('hidden');
 
-      currentLevel = student.currentQ || 1;
+      const startPaper = explicitPaper || teacherConfig.assignedPaper || student.activePaper || 1;
+      applyPaperMeta(startPaper);
+      currentLevel = getPaperRec().currentQ || 1;
       applyTeacherConfig();
       connectSSE();
       loadLevel(currentLevel);
       updateHUD();
-      requestAnimationFrame(gameLoop);
+      if (!loopStarted) {
+        loopStarted = true;
+        requestAnimationFrame(gameLoop);
+      }
+      if (!explicitPaper && !teacherConfig.assignedPaper && !savedId) {
+        openPaperLobby();
+      }
     } catch (err) {
       joinErr.textContent = '無法連接伺服器，請確認伺服器已開啟。';
     }
@@ -204,9 +275,9 @@
     if (e.key === 'Enter') joinGame(null);
   });
 
-  // Auto-rejoin if sessionStorage has student info for this paper
+  // Auto-rejoin if sessionStorage has student info
   (function tryAutoRejoin() {
-    const sid = sessionStorage.getItem(`mq_student_id_p${PAPER}`);
+    const sid = sessionStorage.getItem('mq_hub_student_id');
     const sname = sessionStorage.getItem('mq_student_name');
     if (sname) stuName.value = sname;
     stuSeat.value = sessionStorage.getItem('mq_student_seat') || '';
@@ -231,14 +302,33 @@
       pauseOverlay.classList.add('hidden');
     }
 
+    if (teacherConfig.assignedPaper) {
+      const targetP = Math.max(1, Math.min(6, Number(teacherConfig.assignedPaper)));
+      if (switchPaperBtn) switchPaperBtn.classList.add('hidden');
+      if (PAPER !== targetP) {
+        switchPaper(targetP);
+      }
+    } else {
+      if (switchPaperBtn) switchPaperBtn.classList.remove('hidden');
+    }
+
+    const banners = [];
+    if (teacherConfig.assignedPaper) {
+      const pm = window.MATH_QUESTIONS.getPaper(teacherConfig.assignedPaper);
+      banners.push(`📌 老師指定全班做：${pm.gameIcon} ${pm.titleZh}`);
+    }
     if (teacherConfig.mode === 'paced') {
       if (currentLevel > teacherConfig.pacedQ) {
         loadLevel(teacherConfig.pacedQ);
       }
-      teacherBannerText.textContent = `👩‍🏫 同步共學模式：目前與老師一起做第 1–${teacherConfig.pacedQ} 題！`;
-      teacherBanner.classList.remove('hidden');
-    } else if (teacherConfig.hintBroadcast) {
-      teacherBannerText.textContent = `💡 老師全班提示（第 ${teacherConfig.hintBroadcast.qId} 題）：${teacherConfig.hintBroadcast.text}`;
+      banners.push(`👩‍🏫 同步鎖定第 1–${teacherConfig.pacedQ} 題`);
+    }
+    if (teacherConfig.hintBroadcast && (!teacherConfig.hintBroadcast.paper || teacherConfig.hintBroadcast.paper === PAPER)) {
+      banners.push(`💡 老師提示 (第 ${teacherConfig.hintBroadcast.qId} 題)：${teacherConfig.hintBroadcast.text}`);
+    }
+
+    if (banners.length) {
+      teacherBannerText.textContent = banners.join(' ｜ ');
       teacherBanner.classList.remove('hidden');
     } else {
       teacherBanner.classList.add('hidden');
@@ -252,11 +342,13 @@
   async function syncStudentState(status) {
     if (!student) return;
     try {
+      const pr = getPaperRec();
       await window.MQ_SYNC.updateStudentState({
         id: student.id,
+        paper: PAPER,
         currentQ: currentLevel,
         status: status || 'platforming',
-        coins: student.coins
+        coins: pr.coins || 0
       });
     } catch (_) {}
   }
@@ -265,7 +357,8 @@
     if (!student) return;
     const q = getQuestion(currentLevel);
     const w = WORLDS.find(x => x.id === q.world) || WORLDS[0];
-    const solvedCount = Object.values(student.answers || {}).filter(a => a.solved).length;
+    const pr = getPaperRec();
+    const solvedCount = Object.values(pr.answers || {}).filter(a => a.solved).length;
 
     hudAvatar.textContent = student.avatar || '🦊';
     hudName.textContent = student.seatNo ? `${student.name} (${student.seatNo})` : student.name;
@@ -461,7 +554,8 @@
   }
 
   function isSolved(qId) {
-    return Boolean(student && student.answers && student.answers[qId] && student.answers[qId].solved);
+    const pr = getPaperRec();
+    return Boolean(pr && pr.answers && pr.answers[qId] && pr.answers[qId].solved);
   }
 
   let miniState = null;
@@ -566,7 +660,8 @@
             if (winCooldown === 0) { winCooldown = 70; advanceNextLevel(); }
           },
           addCoin: n => {
-            if (student) { student.coins = (student.coins || 0) + (n || 1); updateHUD(); syncStudentState('platforming'); }
+            awardCoins(n || 1);
+            syncStudentState('platforming');
           }
         }
       });
@@ -685,11 +780,10 @@
       const dy = player.y + player.h / 2 - c.y;
       if (Math.hypot(dx, dy) < c.r + 18) {
         c.collected = true;
-        student.coins = (student.coins || 0) + 10;
+        awardCoins(10);
         playSound('coin');
         spawnBurst(c.x, c.y, '#fbbf24', 8);
         addFloatText(c.x, c.y - 10, '+10 🪙', '#fde047');
-        updateHUD();
       }
     }
 
@@ -709,7 +803,7 @@
         if (player.vy > 0 && player.y + player.h - player.vy <= en.y + 14) {
           en.alive = false;
           player.vy = -9.5;
-          student.coins = (student.coins || 0) + 20;
+          awardCoins(20);
           playSound('stomp');
           spawnBurst(en.x + en.w / 2, en.y + en.h / 2, '#a855f7', 12);
           addFloatText(en.x, en.y - 10, '+20 踩扁！', '#e9d5ff');
@@ -1170,7 +1264,7 @@
 
     submitAnsBtn.disabled = true;
     try {
-      const data = await window.MQ_SYNC.submitAnswer({ id: student.id, qId: q.id, answer: raw });
+      const data = await window.MQ_SYNC.submitAnswer({ id: student.id, paper: PAPER, qId: q.id, answer: raw });
 
       student = data.student;
       updateHUD();

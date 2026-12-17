@@ -85,11 +85,23 @@
   <div class="portal">
     <div class="card" style="padding: 28px; text-align: center;">
       <div class="badge badge-blue" style="margin-bottom: 10px;">香港學科測驗 Pre-S1 數學科 · 小學六年級 Mock Papers 1–6</div>
-      <h1 style="margin: 0 0 8px; font-size: 28px;">🎮 小六數學 6 合 1 互動闖關大冒險</h1>
-      <p style="margin: 0; color: var(--muted); font-size: 14px;">
-        <strong>6 份試卷 × 6 種不同小遊戲（各 1–30 題）</strong>｜計算題無選項空格填答，非計算題保留 4 個選項，支援教師即時監察與 QR Code 進房！
+      <h1 style="margin: 0 0 8px; font-size: 28px;">🎮 小六數學 6 合 1 統一互動冒險平台</h1>
+      <p style="margin: 0 0 18px; color: var(--muted); font-size: 14px;">
+        <strong>一條連結、一個 QR Code 搞掂晒 6 份試卷 × 6 種不同小遊戲！</strong><br>學生登入一次即可切換 1–6 卷；老師亦可在同一個控制台實時指定全班試卷與監察各卷成績！
       </p>
 
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 18px;">
+        <a href="./student.html" class="btn btn-green" style="padding: 16px 20px; font-size: 18px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none;">
+          <span>🦊 學生統一入口（全部 1–6 卷）</span>
+          <span style="font-size: 12px; opacity: 0.9; font-weight: 600;">登入一次暢玩 6 款小遊戲 · 自動同步進度</span>
+        </a>
+        <a href="./teacher.html" class="btn btn-primary" style="padding: 16px 20px; font-size: 18px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none;">
+          <span>👩‍🏫 教師統一監察室（管理 1–6 卷）</span>
+          <span style="font-size: 12px; opacity: 0.9; font-weight: 600;">單一 QR Code · 一鍵指派全班試卷 · 即時看 6 卷進度</span>
+        </a>
+      </div>
+
+      <div style="font-size: 13px; font-weight: 800; color: #475569; margin-bottom: 4px;">👇 或直接從下方快速進入指定試卷：</div>
       <div id="paperGrid" class="paper-grid"></div>
 
       <div class="lan-box" id="lanBox">

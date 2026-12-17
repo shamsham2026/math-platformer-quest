@@ -180,29 +180,38 @@
     <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
       <span style="font-size: 24px;">👩‍🏫</span>
       <div>
-        <div id="teacherPaperTitle" style="font-weight: 800; font-size: 18px;">教師即時監察室 · 模擬試卷 1 (1–30 題)</div>
+        <div id="teacherPaperTitle" style="font-weight: 800; font-size: 18px;">教師統一監察大廳 · 小六數學 6 合 1 平台</div>
         <div id="joinUrlBanner" style="font-size: 12px; color: #94a3b8;">正在取得區網連線資訊…</div>
       </div>
-      <select id="paperSwitcher" style="background:#1e293b;color:#fff;border:1px solid #475569;padding:6px 10px;border-radius:8px;font-weight:700;">
-        <option value="1">📄 試卷 1 · 🏃 平台跳躍</option>
-        <option value="2">📄 試卷 2 · 🚀 太空射擊</option>
-        <option value="3">📄 試卷 3 · 🏎️ 極速賽車</option>
-        <option value="4">📄 試卷 4 · 🏰 迷宮尋寶</option>
-        <option value="5">📄 試卷 5 · 🐠 深海潛艇</option>
-        <option value="6">📄 試卷 6 · 🗼 雲端攀塔</option>
-      </select>
       <span id="connStatus" class="badge badge-green">🟢 即時同步中</span>
     </div>
 
     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-      <button id="qrBtn" class="btn btn-green btn-sm">📱 學生 QR Code</button>
-      <a id="openStudentLink" href="/student" target="_blank" class="btn btn-amber btn-sm">🦊 開啟學生分頁</a>
+      <button id="qrBtn" class="btn btn-green btn-sm">📱 學生統一 QR Code</button>
+      <a id="openStudentLink" href="/student" target="_blank" class="btn btn-amber btn-sm">🦊 開啟學生大廳</a>
       <button id="exportBtn" type="button" class="btn btn-ghost btn-sm">📥 匯出成績 CSV</button>
       <button id="resetBtn" class="btn btn-rose btn-sm">🗑 重置課堂</button>
     </div>
   </header>
 
   <main class="container">
+    <!-- 6-Paper Instant Tabs -->
+    <section class="card" style="padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+      <div id="paperTabsBar" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;"></div>
+      <div class="ctrl-group">
+        <span style="font-weight: 800; font-size: 13px; color: #3730a3;">📌 課堂試卷指派：</span>
+        <select id="assignedPaperSelect" style="padding: 6px 10px; border-radius: 9px; border: 1.5px solid #a5b4fc; font-weight: 700; font-size: 13px; background: #eef2ff; color: #1e1b4b;">
+          <option value="">🔓 學生自由選擇試卷 (1–6)</option>
+          <option value="1">🔒 全班統一做：試卷 1 🏃</option>
+          <option value="2">🔒 全班統一做：試卷 2 🚀</option>
+          <option value="3">🔒 全班統一做：試卷 3 🏎️</option>
+          <option value="4">🔒 全班統一做：試卷 4 🏰</option>
+          <option value="5">🔒 全班統一做：試卷 5 🐠</option>
+          <option value="6">🔒 全班統一做：試卷 6 🗼</option>
+        </select>
+      </div>
+    </section>
+
     <!-- Teacher Control Bar -->
     <section class="card control-bar">
       <div class="ctrl-group">
