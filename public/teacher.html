@@ -187,8 +187,8 @@
     </div>
 
     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-      <button id="qrBtn" class="btn btn-green btn-sm">📱 學生統一 QR Code</button>
-      <a id="openStudentLink" href="/student" target="_blank" class="btn btn-amber btn-sm">🦊 開啟學生大廳</a>
+      <button id="qrBtn" class="btn btn-green btn-sm">📱 本卷學生 QR Code</button>
+      <a id="openStudentLink" href="/student?paper=1" target="_blank" class="btn btn-amber btn-sm">🦊 預覽本卷學生端</a>
       <button id="exportBtn" type="button" class="btn btn-ghost btn-sm">📥 匯出成績 CSV</button>
       <button id="resetBtn" class="btn btn-rose btn-sm">🗑 重置課堂</button>
     </div>
@@ -198,18 +198,7 @@
     <!-- 6-Paper Instant Tabs -->
     <section class="card" style="padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
       <div id="paperTabsBar" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;"></div>
-      <div class="ctrl-group">
-        <span style="font-weight: 800; font-size: 13px; color: #3730a3;">📌 課堂試卷指派：</span>
-        <select id="assignedPaperSelect" style="padding: 6px 10px; border-radius: 9px; border: 1.5px solid #a5b4fc; font-weight: 700; font-size: 13px; background: #eef2ff; color: #1e1b4b;">
-          <option value="">🔓 學生自由選擇試卷 (1–6)</option>
-          <option value="1">🔒 全班統一做：試卷 1 🏃</option>
-          <option value="2">🔒 全班統一做：試卷 2 🚀</option>
-          <option value="3">🔒 全班統一做：試卷 3 🏎️</option>
-          <option value="4">🔒 全班統一做：試卷 4 🏰</option>
-          <option value="5">🔒 全班統一做：試卷 5 🐠</option>
-          <option value="6">🔒 全班統一做：試卷 6 🗼</option>
-        </select>
-      </div>
+      <div style="font-size: 12px; color: #475569; font-weight: 700;">💡 每份試卷均有獨立學生 QR Code，學生不可自行選換其他試卷</div>
     </section>
 
     <!-- Teacher Control Bar -->

@@ -152,13 +152,17 @@
   const mapContent = document.getElementById('mapContent');
   const pauseOverlay = document.getElementById('pauseOverlay');
 
-  const paperLobbyModal = document.getElementById('paperLobbyModal');
-  const paperLobbyGrid = document.getElementById('paperLobbyGrid');
-  const switchPaperBtn = document.getElementById('switchPaperBtn');
-  const closeLobbyBtn = document.getElementById('closeLobbyBtn');
+  const joinPaperBadge = document.getElementById('joinPaperBadge');
+  const joinGameSubtitle = document.getElementById('joinGameSubtitle');
+  const controlsTip = document.getElementById('controlsTip');
+  const btnUpEl = document.getElementById('btnUp');
+  const btnDownEl = document.getElementById('btnDown');
+  const btnJumpEl = document.getElementById('btnJump');
 
   function applyPaperUI() {
-    if (controlsTip) controlsTip.textContent = `⌨️ 操作：${PAPER_META.controlsZh} | 右上角可「直接開題」或「切換試卷」`;
+    if (joinPaperBadge) joinPaperBadge.textContent = `${PAPER_META.gameIcon} ${PAPER_META.titleZh} · ${PAPER_META.gameZh}`;
+    if (joinGameSubtitle) joinGameSubtitle.textContent = `${PAPER_META.titleEn} · ${PAPER_META.gameEn}（第 1–30 題）`;
+    if (controlsTip) controlsTip.textContent = `⌨️ 操作：${PAPER_META.controlsZh} | 右上角可「打開本關題目」或「關卡地圖」`;
     if (btnUpEl) btnUpEl.classList.toggle('hidden', !(MINI_ENGINE && MINI_ENGINE.usesFourWay));
     if (btnDownEl) btnDownEl.classList.toggle('hidden', !(MINI_ENGINE && MINI_ENGINE.usesFourWay));
     if (btnJumpEl) btnJumpEl.textContent = (MINI_ENGINE && MINI_ENGINE.actionLabel) ? MINI_ENGINE.actionLabel : '⬆ 跳躍';
@@ -171,51 +175,6 @@
     GAME_TYPE = PAPER_META.gameType || 'platformer';
     MINI_ENGINE = GAME_TYPE !== 'platformer' && window.MATH_MINI_GAMES ? window.MATH_MINI_GAMES[GAME_TYPE] : null;
     applyPaperUI();
-  }
-
-  function renderPaperLobby() {
-    if (!paperLobbyGrid) return;
-    const papers = Object.values(window.MATH_QUESTIONS.PAPERS || {});
-    const colors = ['#dcfce7', '#e0f2fe', '#fee2e2', '#f3e8ff', '#cffafe', '#fef3c7'];
-    paperLobbyGrid.innerHTML = papers.map((p, idx) => {
-      const pr = student && student.papers && student.papers[p.id];
-      const solved = pr ? Object.values(pr.answers || {}).filter(a => a.solved).length : 0;
-      const isCur = p.id === PAPER;
-      return `<button type="button" data-pick-paper="${p.id}" style="text-align:left;padding:14px;border-radius:14px;border:2px solid ${isCur ? '#4f46e5' : '#cbd5e1'};background:${isCur ? '#eef2ff' : '#fff'};cursor:pointer;display:flex;gap:12px;align-items:center;">
-        <span style="font-size:32px;width:48px;height:48px;border-radius:12px;background:${colors[idx % colors.length]};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${p.gameIcon}</span>
-        <div style="flex:1;min-width:0;">
-          <div style="font-size:12px;font-weight:800;color:#4f46e5;">${p.titleZh}</div>
-          <div style="font-size:15px;font-weight:800;color:#0f172a;">${p.gameZh}</div>
-          <div style="font-size:12px;color:#64748b;margin-top:2px;">進度：${solved}/30 題 ${solved >= 30 ? '🏆' : ''}</div>
-        </div>
-      </button>`;
-    }).join('');
-  }
-
-  function openPaperLobby() {
-    renderPaperLobby();
-    if (paperLobbyModal) paperLobbyModal.classList.remove('hidden');
-  }
-
-  function switchPaper(nextP) {
-    applyPaperMeta(nextP);
-    if (paperLobbyModal) paperLobbyModal.classList.add('hidden');
-    if (modalOpen) closeQuestionModal();
-    if (!mapModal.classList.contains('hidden')) mapModal.classList.add('hidden');
-    const pr = getPaperRec();
-    let q = pr.currentQ || 1;
-    if (teacherConfig.mode === 'paced' && q > teacherConfig.pacedQ) q = teacherConfig.pacedQ;
-    loadLevel(q);
-  }
-
-  if (switchPaperBtn) switchPaperBtn.addEventListener('click', openPaperLobby);
-  if (closeLobbyBtn) closeLobbyBtn.addEventListener('click', () => paperLobbyModal && paperLobbyModal.classList.add('hidden'));
-  if (paperLobbyGrid) {
-    paperLobbyGrid.addEventListener('click', e => {
-      const btn = e.target.closest('button[data-pick-paper]');
-      if (!btn) return;
-      switchPaper(Number(btn.dataset.pickPaper));
-    });
   }
 
   applyPaperUI();
@@ -239,8 +198,8 @@
     }
     joinErr.textContent = '';
     try {
-      const explicitPaper = urlParams.get('paper') ? Number(urlParams.get('paper')) : null;
-      const data = await window.MQ_SYNC.joinStudent({ id: savedId, name, seatNo, avatar: selectedAvatar, paper: explicitPaper });
+      const lockedPaper = Math.max(1, Math.min(6, Number(urlParams.get('paper')) || 1));
+      const data = await window.MQ_SYNC.joinStudent({ id: savedId, name, seatNo, avatar: selectedAvatar, paper: lockedPaper });
       student = data.student;
       teacherConfig = data.teacherConfig || teacherConfig;
       sessionStorage.setItem('mq_hub_student_id', student.id);
@@ -251,8 +210,7 @@
       joinScreen.classList.add('hidden');
       gameScreen.classList.remove('hidden');
 
-      const startPaper = explicitPaper || teacherConfig.assignedPaper || student.activePaper || 1;
-      applyPaperMeta(startPaper);
+      applyPaperMeta(lockedPaper);
       currentLevel = getPaperRec().currentQ || 1;
       applyTeacherConfig();
       connectSSE();
@@ -261,9 +219,6 @@
       if (!loopStarted) {
         loopStarted = true;
         requestAnimationFrame(gameLoop);
-      }
-      if (!explicitPaper && !teacherConfig.assignedPaper && !savedId) {
-        openPaperLobby();
       }
     } catch (err) {
       joinErr.textContent = '無法連接伺服器，請確認伺服器已開啟。';
@@ -302,21 +257,7 @@
       pauseOverlay.classList.add('hidden');
     }
 
-    if (teacherConfig.assignedPaper) {
-      const targetP = Math.max(1, Math.min(6, Number(teacherConfig.assignedPaper)));
-      if (switchPaperBtn) switchPaperBtn.classList.add('hidden');
-      if (PAPER !== targetP) {
-        switchPaper(targetP);
-      }
-    } else {
-      if (switchPaperBtn) switchPaperBtn.classList.remove('hidden');
-    }
-
     const banners = [];
-    if (teacherConfig.assignedPaper) {
-      const pm = window.MATH_QUESTIONS.getPaper(teacherConfig.assignedPaper);
-      banners.push(`📌 老師指定全班做：${pm.gameIcon} ${pm.titleZh}`);
-    }
     if (teacherConfig.mode === 'paced') {
       if (currentLevel > teacherConfig.pacedQ) {
         loadLevel(teacherConfig.pacedQ);

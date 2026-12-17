@@ -17,7 +17,8 @@
   }
 
   const paperTabsBar = document.getElementById('paperTabsBar');
-  const assignedPaperSelect = document.getElementById('assignedPaperSelect');
+  const openStudentLink = document.getElementById('openStudentLink');
+  const qrBtn = document.getElementById('qrBtn');
   const teacherPaperTitle = document.getElementById('teacherPaperTitle');
 
   let studentsMap = new Map();
@@ -153,6 +154,7 @@
         activePaper = Number(bP.dataset.tabPaper);
         populateSelects();
         buildHeader();
+        renderControls();
         renderPaperTabs();
         renderDashboard();
       }
@@ -171,14 +173,27 @@
     modePacedBtn.className = `btn btn-sm ${isPaced ? 'btn-primary' : 'btn-ghost'}`;
     pacedControls.classList.toggle('hidden', !isPaced);
     pacedSelect.value = teacherConfig.pacedQ || 1;
-    if (assignedPaperSelect) {
-      assignedPaperSelect.value = teacherConfig.assignedPaper ? String(teacherConfig.assignedPaper) : '';
-    }
+    const pm = window.MATH_QUESTIONS.getPaper(activePaper);
     if (teacherPaperTitle) {
-      const pm = window.MATH_QUESTIONS.getPaper(activePaper);
       teacherPaperTitle.textContent = viewMode === 'all'
         ? `教師統一監察大廳 · 全部 6 份試卷總覽`
         : `教師統一監察大廳 · ${pm.gameIcon} ${pm.titleZh} (${pm.gameZh})`;
+    }
+    if (qrBtn) {
+      qrBtn.textContent = `📱 試卷 ${activePaper} 學生 QR Code`;
+    }
+    if (openStudentLink) {
+      const isHtml = location.pathname.endsWith('.html');
+      openStudentLink.setAttribute('href', isHtml ? `./student.html?paper=${activePaper}` : `/student?paper=${activePaper}`);
+      openStudentLink.textContent = `🦊 預覽試卷 ${activePaper} 學生端`;
+    }
+    if (serverInfoCache) {
+      const ips = serverInfoCache.ips || [];
+      const port = serverInfoCache.port;
+      const lanLinks = ips.map(ip => `http://${ip}:${port}/student?paper=${activePaper}`).join(' ｜ ');
+      joinUrlBanner.textContent = lanLinks
+        ? `試卷 ${activePaper} 學生網址：${lanLinks} （本機：${studentEntryUrl(activePaper)}）`
+        : `試卷 ${activePaper} 學生專屬網址：${studentEntryUrl(activePaper)}`;
     }
 
     if (teacherConfig.paused) {
@@ -368,6 +383,7 @@
       activePaper = Number(jumpBtn.dataset.jumpPaper);
       populateSelects();
       buildHeader();
+      renderControls();
       renderPaperTabs();
       renderDashboard();
       return;
@@ -583,31 +599,43 @@
     }
   }
 
-  function studentEntryUrl() {
+  function studentEntryUrl(pid) {
+    const pId = pid || activePaper;
     const p = location.pathname;
-    const roomParam = urlParams.get('room') ? `?room=${encodeURIComponent(urlParams.get('room'))}` : '';
-    if (p.endsWith('/teacher.html')) return location.origin + p.replace(/\/teacher\.html$/, '/student.html') + roomParam;
-    return location.origin + '/student' + roomParam;
+    const roomParam = urlParams.get('room') ? `&room=${encodeURIComponent(urlParams.get('room'))}` : '';
+    const qs = `?paper=${pId}${roomParam}`;
+    if (p.endsWith('/teacher.html')) return location.origin + p.replace(/\/teacher\.html$/, '/student.html') + qs;
+    return location.origin + '/student' + qs;
   }
 
   function openQrModal() {
     const presets = [];
-    const curStudent = studentEntryUrl();
-    const roomParam = urlParams.get('room') ? `?room=${encodeURIComponent(urlParams.get('room'))}` : '';
-    presets.push({ label: '學生統一入口網址（1–6卷共用）', url: curStudent });
+    const papers = Object.values(window.MATH_QUESTIONS.PAPERS || {});
+    papers.forEach(p => {
+      presets.push({
+        paperId: p.id,
+        label: `${p.gameIcon} 試卷 ${p.id}`,
+        url: studentEntryUrl(p.id)
+      });
+    });
+    const roomParam = urlParams.get('room') ? `&room=${encodeURIComponent(urlParams.get('room'))}` : '';
     if (serverInfoCache && Array.isArray(serverInfoCache.ips)) {
       serverInfoCache.ips.forEach(ip => {
-        const u = `http://${ip}:${serverInfoCache.port}/student${roomParam}`;
-        if (u !== curStudent) presets.push({ label: `區網 ${ip}`, url: u });
+        const u = `http://${ip}:${serverInfoCache.port}/student?paper=${activePaper}${roomParam}`;
+        presets.push({ paperId: null, label: `區網 ${ip} (卷${activePaper})`, url: u });
       });
     }
+
+    const activeIdx = presets.findIndex(pr => pr.paperId === activePaper);
+    const pickIdx = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && serverInfoCache && serverInfoCache.ips && serverInfoCache.ips.length
+      ? presets.findIndex(pr => pr.paperId === null)
+      : (activeIdx >= 0 ? activeIdx : 0);
+
     qrPresetBtns.innerHTML = presets.map((p, idx) =>
-      `<button type="button" class="btn btn-sm ${idx === 0 ? 'btn-primary' : 'btn-ghost'}" data-qrurl="${esc(p.url)}">${esc(p.label)}</button>`
+      `<button type="button" class="btn btn-sm ${idx === pickIdx ? 'btn-primary' : 'btn-ghost'}" data-qrurl="${esc(p.url)}">${esc(p.label)}</button>`
     ).join('');
 
-    const defaultUrl = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && presets[1]
-      ? presets[1].url
-      : curStudent;
+    const defaultUrl = presets[pickIdx >= 0 ? pickIdx : 0].url;
     qrUrlInput.value = defaultUrl;
     renderQR(defaultUrl);
     qrModal.classList.remove('hidden');
@@ -619,6 +647,9 @@
   qrPresetBtns.addEventListener('click', e => {
     const b = e.target.closest('button[data-qrurl]');
     if (!b) return;
+    qrPresetBtns.querySelectorAll('button[data-qrurl]').forEach(x => {
+      x.className = `btn btn-sm ${x === b ? 'btn-primary' : 'btn-ghost'}`;
+    });
     qrUrlInput.value = b.dataset.qrurl;
     renderQR(b.dataset.qrurl);
   });
@@ -648,12 +679,6 @@
         activityLog = data.activityLog || [];
         if (data.serverInfo) {
           serverInfoCache = data.serverInfo;
-          const ips = data.serverInfo.ips || [];
-          const port = data.serverInfo.port;
-          const lanLinks = ips.map(ip => `http://${ip}:${port}/student`).join(' ｜ ');
-          joinUrlBanner.textContent = lanLinks
-            ? `學生統一入口：${lanLinks} （本機：${studentEntryUrl()}）`
-            : `學生統一入口：${studentEntryUrl()}`;
         }
         renderControls();
         renderDashboard();
