@@ -313,6 +313,19 @@
   // --- Platformer Engine (960 x 480) ---
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
+  if (ctx && typeof ctx.roundRect !== 'function') {
+    ctx.roundRect = function (x, y, w, h, r) {
+      const rad = Array.isArray(r) ? r[0] : (r || 0);
+      const rr = Math.min(rad, w / 2, h / 2);
+      this.moveTo(x + rr, y);
+      this.arcTo(x + w, y, x + w, y + h, rr);
+      this.arcTo(x + w, y + h, x, y + h, rr);
+      this.arcTo(x, y + h, x, y, rr);
+      this.arcTo(x, y, x + w, y, rr);
+      this.closePath();
+      return this;
+    };
+  }
   const W = 960, H = 480;
 
   const keys = { left: false, right: false, up: false, down: false, jump: false, action: false };
